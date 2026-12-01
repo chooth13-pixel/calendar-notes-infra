@@ -1,0 +1,11 @@
+# Terraform's state and its backups: they can hold secrets, and live outside the repo (see README.md, State).
+*.tfstate
+*.tfstate.*
+# Terraform's working folder, with downloaded providers.
+.terraform/
+# Local settings, which can hold personal values.
+*.tfvars
+*.tfvars.json
+# Saved plans, which can hold secrets.
+*.tfplan
+crash.log

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts the pipeline on main, and waits for it. The hooks in this folder call it.
+# A change on any other branch, or mid-rebase (no branch), starts nothing.
+[ "$(git branch --show-current)" = main ] || exit 0
+# git passes its own GIT_* settings to hooks, such as GIT_INDEX_FILE and the author. Clear them, so the pipeline runs as if started by hand.
+unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')
+# A setting that is not already set comes from this copy's own git config (see README.md, State). "--type=path" turns a leading ~ into the home folder.
+[ -n "${TF_STATE:-}" ] || TF_STATE=$(git config --type=path --get pipeline.stateFile)
+export TF_STATE
+exec ./scripts/pipeline.sh
