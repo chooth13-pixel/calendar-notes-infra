@@ -33,7 +33,7 @@ make_infra_repo() {
   git -C "$dir" add --all && git -C "$dir" commit --quiet --message "Start"
 }
 
-# set_up_repo: makes the throwaway infra repo. Each test sets the state file path in its own Arrange.
+# set_up_repo: makes the throwaway infra repo. Each test sets the state file and settings file paths in its own Arrange.
 set_up_repo() {
   isolate_git
   export INFRA="$BATS_TEST_TMPDIR/infra"
@@ -46,4 +46,10 @@ set_up_repo() {
 # Use it as: set_state_file "<path>"
 set_state_file() {
   export TF_STATE=$1
+}
+
+# set_var_file: gives the pipeline the settings file's path, as the git hooks do from git config pipeline.varFile.
+# Use it as: set_var_file "<path>"
+set_var_file() {
+  export TF_VARS=$1
 }

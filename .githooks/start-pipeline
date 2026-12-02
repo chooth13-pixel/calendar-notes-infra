@@ -6,5 +6,6 @@
 unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')
 # A setting that is not already set comes from this copy's own git config (see README.md, State). "--type=path" turns a leading ~ into the home folder.
 [ -n "${TF_STATE:-}" ] || TF_STATE=$(git config --type=path --get pipeline.stateFile)
-export TF_STATE
+[ -n "${TF_VARS:-}" ] || TF_VARS=$(git config --type=path --get pipeline.varFile)
+export TF_STATE TF_VARS
 exec ./scripts/pipeline.sh

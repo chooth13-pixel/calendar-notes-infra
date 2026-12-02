@@ -2,8 +2,8 @@
 #
 # The calendar-notes-infra pipeline. Stages run fastest first, and a failing stage stops the run. It never applies: an apply is always run by hand.
 #
-#   Stage 1, quick checks: script tests, format check, then init and validate of the Terraform code.
-#   Stage 2, plan:         a plan that shows what an apply would change.
+#   Stage 1, quick checks: script tests, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
+#   Stage 2, plan:         a plan with the settings file, which shows what an apply would change.
 
 ########################
 ### Pipeline definitions
@@ -60,6 +60,13 @@ state_file_set() {
   return 1
 }
 
+# var_file_set: checks that the settings file's path is given, and says how to give it when it isn't. The file holds the settings that have no default, such as personal paths.
+var_file_set() {
+  [ -n "${TF_VARS:-}" ] && return 0
+  echo "TF_VARS is not set. Set the settings file's path with: git config pipeline.varFile <settings-file>" >&2
+  return 1
+}
+
 # init: prepares Terraform's working folder, with the state file outside the repo. "-reconfigure" takes the given path even when an earlier init used another one.
 init() {
   terraform init -input=false -reconfigure -backend-config="path=$TF_STATE"
@@ -70,13 +77,14 @@ init() {
 quick_checks() {
   step "Script tests" ./scripts/script-tests.sh
   step "Check the state file setting" state_file_set
+  step "Check the settings file setting" var_file_set
   step "Format check" terraform fmt -check -recursive -diff
   step "Init" init
   step "Validate" terraform validate
 }
 
 plan_stage() {
-  step "Plan" terraform plan -input=false
+  step "Plan" terraform plan -input=false -var-file="$TF_VARS"
 }
 
 # main: runs the pipeline from the repo folder, one up from this script's folder, so it works from any folder.

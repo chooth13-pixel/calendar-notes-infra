@@ -1,4 +1,4 @@
-# The values that can change between machines or for a trial run. The defaults are the real platform's values, so a real apply needs no settings file.
+# The values that can change between machines or for a trial run. Where there is a default, it is the real platform's value. The two file paths have none, because they differ on every machine, so every apply needs a settings file that gives them.
 
 variable "cluster_name" {
   description = "Name of the kind cluster. Its node container is named after it, <cluster_name>-control-plane."
@@ -27,7 +27,17 @@ variable "host_ports" {
 }
 
 variable "kubeconfig_path" {
-  description = "File where the cluster's login is saved. Unset, kind's usual login file is used."
+  description = "File where kind merges the cluster's login, next to any other clusters' logins in it."
   type        = string
-  default     = null
+  default     = "~/.kube/config"
+}
+
+variable "signing_key_pub_path" {
+  description = "Full path to the public half of the key that signs the promoted tag. The sync agent applies only a promoted tag signed by it."
+  type        = string
+}
+
+variable "pipeline_kubeconfig_path" {
+  description = "Full path where the pipelines' key file is written, outside the repos. It can only create and wipe the test stack."
+  type        = string
 }

@@ -13,10 +13,11 @@ locals {
 }
 
 resource "kind_cluster" "this" {
-  name            = var.cluster_name
-  node_image      = local.node_image
-  wait_for_ready  = true
-  kubeconfig_path = var.kubeconfig_path
+  name           = var.cluster_name
+  node_image     = local.node_image
+  wait_for_ready = true
+  # Always a real path: left empty, the provider would also drop a copy of the admin login, <cluster-name>-config, into the folder Terraform runs from.
+  kubeconfig_path = pathexpand(var.kubeconfig_path)
 
   kind_config {
     kind        = "Cluster"
@@ -36,5 +37,10 @@ resource "kind_cluster" "this" {
         }
       }
     }
+  }
+
+  # The provider records the login path when it creates the cluster, and a change would replace it. A changed path setting takes effect only at the next fresh build.
+  lifecycle {
+    ignore_changes = [kubeconfig_path]
   }
 }

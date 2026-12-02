@@ -9,3 +9,5 @@
 # Saved plans, which can hold secrets.
 *.tfplan
 crash.log
+# A copy of the cluster's admin login that the kind provider drops here if its login path is ever left empty.
+*-config

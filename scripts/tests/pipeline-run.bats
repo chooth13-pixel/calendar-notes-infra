@@ -17,12 +17,32 @@ setup() {
 @test "given an empty Terraform setup on main and a state file path outside the repo, when the pipeline runs, then init is given that path" {
   # Arrange
   set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
+  set_var_file "$BATS_TEST_TMPDIR/settings/infra.tfvars"
 
   # Act
   run "$INFRA/scripts/pipeline.sh"
 
   # Assert
   run grep --fixed-strings --line-regexp "terraform init -input=false -reconfigure -backend-config=path=$BATS_TEST_TMPDIR/state/infra.tfstate" "$FAKE_LOG"
+  assert_success
+}
+
+# Feature: Settings outside the repo
+
+# GIVEN an empty Terraform setup on main
+# AND a settings file path outside the repo
+# WHEN the pipeline runs
+# THEN the plan is given that settings file
+@test "given an empty Terraform setup on main and a settings file path outside the repo, when the pipeline runs, then the plan is given that settings file" {
+  # Arrange
+  set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
+  set_var_file "$BATS_TEST_TMPDIR/settings/infra.tfvars"
+
+  # Act
+  run "$INFRA/scripts/pipeline.sh"
+
+  # Assert
+  run grep --fixed-strings --line-regexp "terraform plan -input=false -var-file=$BATS_TEST_TMPDIR/settings/infra.tfvars" "$FAKE_LOG"
   assert_success
 }
 
@@ -34,6 +54,7 @@ setup() {
 @test "given an empty Terraform setup on main, when the pipeline runs, then apply is never called" {
   # Arrange
   set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
+  set_var_file "$BATS_TEST_TMPDIR/settings/infra.tfvars"
 
   # Act
   run "$INFRA/scripts/pipeline.sh"
