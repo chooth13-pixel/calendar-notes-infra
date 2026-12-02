@@ -2,14 +2,28 @@
 
 The platform for calendar-notes as Terraform code: the local cluster, the image registry's link to it, the sync agent and what it follows, and the pipelines' access. Terraform builds the platform, and the sync agent alone manages what runs on it.
 
-For now the Terraform setup is empty, so the pipeline can be proven before any real resource is added.
+For now it builds the cluster and the registry's link to it. The sync agent and the pipelines' access are not in it yet.
 
 ## Contents
 
+- [What it builds](#what-it-builds)
 - [Getting started](#getting-started)
+- [Before the first apply](#before-the-first-apply)
+- [Settings](#settings)
 - [State](#state)
 - [Pipeline](#pipeline)
 - [Script tests](#script-tests)
+
+## What it builds
+
+| File | What it builds |
+|---|---|
+| `versions.tf` | Nothing: it pins Terraform's version and the providers, and sets where the state lives |
+| `variables.tf` | Nothing: it holds the settings (see Settings) |
+| `cluster.tf` | The [kind](https://kind.sigs.k8s.io/) cluster, built by the [tehcyx/kind](https://registry.terraform.io/providers/tehcyx/kind/latest) provider, with a pinned node image and three addresses on `127.0.0.1`: the real app, the test stack and the dashboards |
+| `registry.tf` | The link to the local image registry: the registry joins the cluster's network, and the node learns to fetch images named `localhost:5001/...` from it |
+
+The provider can't change a running cluster, so a change to the cluster's settings, such as a port, replaces it. Everything inside it starts over, and the registry link is made again. The registry and its images are outside the cluster, so they stay.
 
 ## Getting started
 
@@ -29,6 +43,44 @@ An apply is always run by hand, never by the pipeline:
 terraform init -backend-config="path=<state-file>"
 terraform apply
 ```
+
+## Before the first apply
+
+- **Docker** is running. The cluster runs in it, and the registry link uses the `docker` command.
+- **The image registry** exists: a container named `calendar-notes-registry`, at `localhost:5001`. It is set up by hand, as described in the `calendar-notes-gitops` README (Create the image registry), and Terraform never creates, changes or deletes it, so its images survive any rebuild of the cluster. Without it, the apply stops at the registry link with Docker's "No such object" error.
+- **No cluster of the same name** exists outside Terraform. kind refuses a name already in use, so the apply stops. To hand an existing cluster over to Terraform, delete it first with `kind delete cluster --name <cluster-name>`, knowing that everything inside it is lost.
+
+## Settings
+
+The settings are in `variables.tf`. Their defaults are the real platform's values, so a real apply needs no settings file.
+
+| Setting | What it is | Default |
+|---|---|---|
+| `cluster_name` | The cluster's name; its node container is `<cluster-name>-control-plane` | `calendar-notes` |
+| `host_ports` | The ports on `127.0.0.1` for the real app, the test stack and the dashboards; they must all differ | `8080`, `8081`, `8082` |
+| `kubeconfig_path` | The file where the cluster's login is saved | kind's usual login file |
+
+The real app's port must never change on the real platform: the browser keeps its data per address, so a new port hides the saved events.
+
+### Trying a change
+
+To try a change without touching the real platform, build a trial cluster next to it, with its own name, ports, login file and state file. Put the trial values in a settings file outside the repo, such as `<trial-dir>/trial.tfvars`:
+
+```hcl
+cluster_name    = "calendar-notes-trial"
+host_ports      = { app = 18080, test = 18081, dashboards = 18082 }
+kubeconfig_path = "<trial-dir>/trial.kubeconfig"
+```
+
+Then apply it with the trial state, and destroy it when done:
+
+```sh
+terraform init -reconfigure -backend-config="path=<trial-dir>/trial.tfstate"
+terraform apply -var-file="<trial-dir>/trial.tfvars"
+terraform destroy -var-file="<trial-dir>/trial.tfvars"
+```
+
+The trial shares the registry with the real cluster. Its destroy leaves the registry as it is. Run `terraform init -reconfigure` with the real state's path afterwards, so the next command works on the real platform again.
 
 ## State
 

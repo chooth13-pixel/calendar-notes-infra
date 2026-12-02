@@ -1,0 +1,40 @@
+# The kind cluster, with its three local-only addresses. The provider can't change a running cluster, so any change here replaces it, and everything inside it starts over.
+
+locals {
+  # Pinned with its fingerprint, so neither a kind nor a provider upgrade can change the Kubernetes version.
+  node_image = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
+
+  # Each node port inside the cluster, mapped to its port on 127.0.0.1. The node ports are fixed; the host ports come from var.host_ports.
+  port_mappings = {
+    30080 = var.host_ports.app
+    30081 = var.host_ports.test
+    30082 = var.host_ports.dashboards
+  }
+}
+
+resource "kind_cluster" "this" {
+  name            = var.cluster_name
+  node_image      = local.node_image
+  wait_for_ready  = true
+  kubeconfig_path = var.kubeconfig_path
+
+  kind_config {
+    kind        = "Cluster"
+    api_version = "kind.x-k8s.io/v1alpha4"
+
+    node {
+      role = "control-plane"
+
+      dynamic "extra_port_mappings" {
+        for_each = local.port_mappings
+        content {
+          container_port = extra_port_mappings.key
+          host_port      = extra_port_mappings.value
+          # Local only: nothing outside this machine can reach the platform.
+          listen_address = "127.0.0.1"
+          protocol       = "TCP"
+        }
+      }
+    }
+  }
+}
