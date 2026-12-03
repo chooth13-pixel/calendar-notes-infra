@@ -1,4 +1,3 @@
-# The platform as Terraform code: the Terraform version, the providers it uses and where its state lives.
 terraform {
   # Terraform 1.17 or any newer 1.x. An older or a 2.x Terraform stops at its first command, with its own message.
   required_version = "~> 1.17"

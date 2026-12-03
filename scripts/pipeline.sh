@@ -12,7 +12,6 @@
 ### Pipeline definitions
 ########################
 
-# (-u) treat an unset variable as an error, and (-o pipefail) treat a chain of commands joined by "|" fail when any command in it fails.
 set -uo pipefail
 
 ## Stages and steps
@@ -76,7 +75,6 @@ check_committed() {
 }
 
 # check_up_to_date: fails when main has moved past this branch, because the two changes were never tested together.
-# "git merge-base --is-ancestor main HEAD" succeeds when main is part of this branch's history.
 check_up_to_date() {
   git merge-base --is-ancestor main HEAD && return 0
   echo "main has moved since this branch began. Bring the branch up to date with main, which starts a fresh run."
@@ -170,7 +168,6 @@ main() {
   printf '\n%s\n' "Pipeline passed ($((SECONDS - run_start))s)."
 }
 
-# The run starts only when this file is run, not when it is loaded with "source".
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   # "trap ... INT" ends the run on Ctrl-C as soon as the command running then returns, with 130, the usual code for Ctrl-C.
   trap 'exit 130' INT

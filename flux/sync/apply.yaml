@@ -12,8 +12,6 @@ spec:
     kind: GitRepository
     name: calendar-notes-gitops
   path: ./prod
-  # Remove from the cluster whatever is removed from the desired state.
   prune: true
-  # Report ready only once the stack is up.
   wait: true
   timeout: 2m
