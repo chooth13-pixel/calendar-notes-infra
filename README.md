@@ -43,11 +43,11 @@ Needs [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or any
 After cloning:
 
 1. Fetch the script test tools: `git submodule update --init`
-2. Turn on the git hooks: `git config core.hooksPath .githooks`
+2. Turn on the git hooks, and make a merge on `main` always a merge commit, which they refuse: `git config core.hooksPath .githooks` and `git config branch.main.mergeoptions --no-ff`
 3. Set the state file's path (see State): `git config pipeline.stateFile <state-file>`
 4. Write the settings file (see Settings), and set its path: `git config pipeline.varFile <settings-file>`
 
-Changes are made on `dev`, where a commit starts nothing. A commit, merge or rebase on `main` starts the pipeline in that terminal, and waits for it.
+Changes are made on `dev`, where a commit starts nothing. When a change is ready, put it on a `test/<name>` branch, such as `test/registry-port`: a commit, merge or rebase there starts the pipeline in that terminal, and waits for it. Making a branch alone starts nothing, so make the test branch from `main`, then merge `dev` into it: that merge starts the run. A run that passes moves `main` forward to the tested commit, deletes the test branch and leaves the folder on `main`. A failed run keeps its branch, to look into. A commit or merge on `main` is refused, because `main` only moves when a run passes. Other ways of moving `main` by hand, such as `git reset` or `git branch -f`, are not blocked, so only the pipeline should move `main`. See Pipeline.
 
 ## Before the first apply
 
@@ -123,7 +123,7 @@ The trial makes its own deploy key, so its sync agent can't read `calendar-notes
 
 ## Applying
 
-An apply is always run by hand, never by the pipeline. The same command builds the platform from nothing, and changes it later:
+An apply is always run by hand, never by the pipeline, from `main`, which holds only changes whose run passed. The same command builds the platform from nothing, and changes it later:
 
 ```sh
 terraform init -reconfigure -backend-config="path=<state-file>"
@@ -240,12 +240,27 @@ As a second guard, `.gitignore` leaves out state files and their backups, Terraf
 
 ## Pipeline
 
-`./scripts/pipeline.sh` runs the stages below, fastest first, and a failing stage stops the run. It never applies.
+`./scripts/pipeline.sh` runs the stages below, fastest first, and a failing stage stops the run. It never applies. It runs only on a `test/<name>` branch, and the git hooks start it there (see Getting started).
+
+```mermaid
+flowchart TD
+  dev["Work on dev: commits start nothing"] -- "finished work" --> start(["Commit, merge or rebase on a test/* branch"])
+  start --> check{"Branch check"}
+  check -- "other branch, uncommitted file, or main moved past it" --> refused(["Refused: nothing else runs"])
+  check -- "ok" --> s1["Stage 1: quick checks"]
+  s1 --> s2["Stage 2: plan"]
+  s2 --> move["Move main forward, delete the test branch"]
+  move --> passed(["Passed: the folder is on main"])
+  s1 & s2 -- "fails" --> failed(["Failed: the branch is kept, main stays put"])
+  passed -. "by hand" .-> apply["Apply, from main (see Applying)"]
+```
 
 | Stage | What runs | What stops the run |
 |---|---|---|
+| Branch check | Checks that the run is on a test branch, that every file is committed, and that `main` has not moved since the branch began | Any other branch, such as `dev`; an uncommitted or untracked file; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
 | 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform init` with the state file's path, then `terraform validate` | A failing script test, no state file or settings file path, a badly formatted file, an unsupported Terraform version, or invalid Terraform code |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
+| Move main | Moves `main` forward to the tested commit, which only ever fast-forwards it, switches the folder to `main`, and deletes the test branch | `main` can't be fast-forwarded |
 
 ## Script tests
 
@@ -271,10 +286,10 @@ git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
 
 ### Layout and behavioral tests
 
-All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`.
+All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`: `pre-commit` and `pre-merge-commit` refuse a commit on `main`, and `post-commit`, `post-merge` and `post-rewrite` start the pipeline through `start-pipeline`, on a test branch only.
 
 `./scripts/script-tests.sh` tests `pipeline.sh` itself, with no real Terraform. Stage 1 runs them, so a failing script test stops the run. A copy without the bats submodules skips them with a warning instead, and stage 1 passes, so a run in such a copy leaves `pipeline.sh` untested.
 
-The behavioral tests (`scripts/tests/pipeline-run.bats`) run the whole script in a throwaway git repo. A mock `terraform` in `scripts/tests/fakes/` comes first on each test's own `PATH`, records each call and passes, and the throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
+The behavioral tests run in a throwaway git repo. `scripts/tests/pipeline-run.bats` runs the whole pipeline there: the paths given to Terraform, that it never applies, that a pass moves `main` forward and deletes the test branch, that a failed plan leaves `main` and the branch alone, and the branch check's refusals. A mock `terraform` in `scripts/tests/fakes/` comes first on each test's own `PATH`, records each call and passes, or fails its plan when a test asks it to, and the throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
 
 The tests follow [TESTS.md](TESTS.md), and the scripts follow [SCRIPTS.md](SCRIPTS.md).

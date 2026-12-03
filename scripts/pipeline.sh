@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 #
-# The calendar-notes-infra pipeline. Stages run fastest first, and a failing stage stops the run. It never applies: an apply is always run by hand.
+# The calendar-notes-infra pipeline. Stages run fastest first, and a failing stage stops the run. It never applies: an apply is always run by hand, from main.
+# It runs only on a test branch, and main moves forward only when a run passes, so main holds only changes whose run passed.
 #
+#   Branch check:          the run is on a test branch, everything is committed, and main has not moved past it.
 #   Stage 1, quick checks: script tests, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
 #   Stage 2, plan:         a plan with the settings file, which shows what an apply would change.
+#   Move main:             main moves forward to the tested commit, the folder switches to main, and the test branch is deleted.
 
 ########################
 ### Pipeline definitions
@@ -41,14 +44,61 @@ step() {
   "$@" || fail_run "$name"
 }
 
-# run_stage: runs one stage, then prints its result and time.
-# Use it as: run_stage "<name>" <stage function>
+# run_stage: runs one stage, then prints its result and time. Any arguments after the stage function go to it.
+# Use it as: run_stage "<name>" <stage function> <arguments>
 run_stage() {
   local current_stage=$1 stage_function=$2
   local stage_start=$SECONDS
   printf '\n%s\n' "=== $current_stage"
-  "$stage_function"
+  "$stage_function" "${@:3}"
   printf '\n%s\n' "PASSED: $current_stage ($((SECONDS - stage_start))s)"
+}
+
+## Branch check
+
+# check_test_branch: fails unless the run is on a test branch, such as test/registry-port.
+# Use it as: check_test_branch "<branch>"
+check_test_branch() {
+  local name=$1
+  [[ "$name" == test/* ]] && return 0
+  echo "This run is on \"${name:-no branch}\", not a test branch. Put the change on a test/<name> branch (see README.md, Pipeline)."
+  return 1
+}
+
+# check_committed: fails when any file is uncommitted or untracked, and names those files.
+# The stages read the files on disk, but main moves to the commit, so the two must match.
+check_committed() {
+  local changes
+  changes=$(git status --porcelain)
+  [ -z "$changes" ] && return 0
+  printf '%s\n%s\n' "These files are not committed. Commit them on the test branch, or remove them, then run again:" "$changes"
+  return 1
+}
+
+# check_up_to_date: fails when main has moved past this branch, because the two changes were never tested together.
+# "git merge-base --is-ancestor main HEAD" succeeds when main is part of this branch's history.
+check_up_to_date() {
+  git merge-base --is-ancestor main HEAD && return 0
+  echo "main has moved since this branch began. Bring the branch up to date with main, which starts a fresh run."
+  return 1
+}
+
+## Moving main
+
+# move_main: moves main forward to the current commit.
+# "git fetch . HEAD:main" only fast-forwards main, and refuses anything else.
+move_main() {
+  git fetch --quiet . HEAD:main || return 1
+  echo "main is now at $(git rev-parse --short HEAD)."
+}
+
+# drop_test_branch: switches this folder to main, which now holds the same commit, so no file changes, then deletes the test branch that passed.
+# "git branch -d" deletes only a branch that main already holds, and refuses anything else.
+# Use it as: drop_test_branch "<branch>"
+drop_test_branch() {
+  local name=$1
+  git switch --quiet main && git branch --quiet -d "$name" || return 1
+  echo "Deleted branch $name. This folder is now on main."
 }
 
 ## Terraform
@@ -74,6 +124,14 @@ init() {
 
 ## Stages
 
+# Use it as: run_stage "<name>" branch_check "<branch>"
+branch_check() {
+  local run_branch=$1
+  step "Check it is a test branch" check_test_branch "$run_branch"
+  step "Check everything is committed" check_committed
+  step "Check main has not moved past it" check_up_to_date
+}
+
 quick_checks() {
   step "Script tests" ./scripts/script-tests.sh
   step "Check the state file setting" state_file_set
@@ -87,12 +145,28 @@ plan_stage() {
   step "Plan" terraform plan -input=false -var-file="$TF_VARS"
 }
 
+# Use it as: run_stage "<name>" main_stage "<branch>"
+main_stage() {
+  local run_branch=$1
+  step "Move main forward" move_main
+  step "Delete the test branch" drop_test_branch "$run_branch"
+}
+
+# run_stages: runs every stage in order, on the branch the run started on.
+# Use it as: run_stages "<branch>"
+run_stages() {
+  local run_branch=$1
+  run_stage "Branch check" branch_check "$run_branch"
+  run_stage "Stage 1: quick checks" quick_checks
+  run_stage "Stage 2: plan" plan_stage
+  run_stage "Move main" main_stage "$run_branch"
+}
+
 # main: runs the pipeline from the repo folder, one up from this script's folder, so it works from any folder.
 main() {
   local run_start=$SECONDS
   cd "$(dirname "$0")/.." || exit 1
-  run_stage "Stage 1: quick checks" quick_checks
-  run_stage "Stage 2: plan" plan_stage
+  run_stages "$(git branch --show-current)"
   printf '\n%s\n' "Pipeline passed ($((SECONDS - run_start))s)."
 }
 

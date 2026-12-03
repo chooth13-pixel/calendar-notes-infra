@@ -33,7 +33,7 @@ make_infra_repo() {
   git -C "$dir" add --all && git -C "$dir" commit --quiet --message "Start"
 }
 
-# set_up_repo: makes the throwaway infra repo. Each test sets the state file and settings file paths in its own Arrange.
+# set_up_repo: makes the throwaway infra repo. Each test sets its branch, and the state file and settings file paths, in its own Arrange.
 set_up_repo() {
   isolate_git
   export INFRA="$BATS_TEST_TMPDIR/infra"
@@ -52,4 +52,32 @@ set_state_file() {
 # Use it as: set_var_file "<path>"
 set_var_file() {
   export TF_VARS=$1
+}
+
+# set_plan_result: sets what the mock terraform plan ends with: 0 passes, anything else fails.
+# Use it as: set_plan_result <exit code>
+set_plan_result() {
+  export FAKE_PLAN_RESULT=$1
+}
+
+# set_branch: makes a branch from main in the throwaway infra repo, with one commit that adds a file, and leaves the repo on it.
+# Use it as: set_branch "<branch>"
+set_branch() {
+  local name=$1
+  git -C "$INFRA" switch --quiet -c "$name" main
+  echo "change" > "$INFRA/change.tf"
+  git -C "$INFRA" add change.tf && git -C "$INFRA" commit --quiet --message "Change on $name"
+}
+
+# move_main_past_branch: commits on main after the current branch began, then switches back to that branch, so main has moved since it began.
+move_main_past_branch() {
+  local name
+  name=$(git -C "$INFRA" branch --show-current)
+  git -C "$INFRA" switch --quiet main && git -C "$INFRA" commit --quiet --allow-empty --message "Later change on main"
+  git -C "$INFRA" switch --quiet "$name"
+}
+
+# add_uncommitted_file: leaves a file in the throwaway infra repo that is not committed.
+add_uncommitted_file() {
+  echo "draft" > "$INFRA/draft.tf"
 }

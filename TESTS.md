@@ -20,11 +20,12 @@ Every test in this repo follows these conventions. Today that means the script t
 For example, in bats:
 
 ```bash
-# GIVEN an empty Terraform setup on main
+# GIVEN a test branch
 # WHEN the pipeline runs
 # THEN apply is never called
-@test "given an empty Terraform setup on main, when the pipeline runs, then apply is never called" {
+@test "given a test branch, when the pipeline runs, then apply is never called" {
   # Arrange
+  set_branch test/change
   set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
 
   # Act

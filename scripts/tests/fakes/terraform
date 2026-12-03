@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
-# A mock of Terraform in the script tests. It records the call and passes.
+# A mock of Terraform in the script tests. It records the call and passes, except a plan, which ends with FAKE_PLAN_RESULT when a test sets it.
 echo "terraform $*" >> "$FAKE_LOG"
+[ "$1" = plan ] && exit "${FAKE_PLAN_RESULT:-0}"
+exit 0
