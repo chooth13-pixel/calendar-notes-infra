@@ -1,4 +1,4 @@
-# The values that can change between machines or for a trial run. Where there is a default, it is the real platform's value. The two file paths have none, because they differ on every machine, so every apply needs a settings file that gives them.
+# The values that can change between machines or for a trial run. Where there is a default, it is the real infrastructure's value. The two file paths have none, because they differ on every machine, so every apply needs a settings file that gives them.
 
 variable "cluster_name" {
   description = "Name of the kind cluster. Its node container is named after it, <cluster_name>-control-plane."
@@ -13,7 +13,7 @@ variable "host_ports" {
     test       = number
     dashboards = number
   })
-  # The real app's port must never change on the real platform: the browser keeps its data per address, so a new port hides the saved events.
+  # The real app's port must never change on the real infrastructure: the browser keeps its data per address, so a new port hides the saved events.
   default = {
     app        = 8080
     test       = 8081

@@ -2,7 +2,7 @@ terraform {
   # Terraform 1.17 or any newer 1.x. An older or a 2.x Terraform stops at its first command, with its own message.
   required_version = "~> 1.17"
 
-  # Each provider is pinned exactly, because an upgrade can change how the platform is built. The lock file holds their checksums.
+  # Each provider is pinned exactly, because an upgrade can change how the infrastructure is built. The lock file holds their checksums.
   required_providers {
     # Builds the kind cluster. This release carries kind v0.33.0 inside it.
     kind = {

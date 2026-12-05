@@ -31,7 +31,7 @@ resource "kind_cluster" "this" {
         content {
           container_port = extra_port_mappings.key
           host_port      = extra_port_mappings.value
-          # Local only: nothing outside this machine can reach the platform.
+          # Local only: nothing outside this machine can reach the infrastructure.
           listen_address = "127.0.0.1"
           protocol       = "TCP"
         }
