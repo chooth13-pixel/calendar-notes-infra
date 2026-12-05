@@ -1,4 +1,4 @@
-# The two secrets the sync agent needs to follow the promoted desired state on GitHub: a read-only deploy key to read the repo, and the trusted signing key to check the promoted tag. They live in the flux-system namespace, where the source looks for them.
+# The two secrets the sync agent needs to follow the promoted desired state on GitHub: a read-only deploy key to read the repo, and the trusted signing key to check the live tag. They live in the flux-system namespace, where the source looks for them.
 
 # The deploy key pair. Its public half is added on GitHub by hand, once (see outputs.tf and README.md). The private half stays in this state while the state is kept, so a rebuild reuses it and needs no new GitHub step.
 resource "tls_private_key" "deploy" {
@@ -39,7 +39,7 @@ resource "kubernetes_secret_v1" "deploy_key" {
   depends_on = [kubectl_manifest.flux_namespaces]
 }
 
-# The trusted signing key: only the public half of the key that signs the promoted tag. It is not a secret, but Flux reads trusted keys from a secret. Its name must end in .sshpub.
+# The trusted signing key: only the public half of the key that signs the live tag. It is not a secret, but Flux reads trusted keys from a secret. Its name must end in .sshpub.
 resource "kubernetes_secret_v1" "signers" {
   metadata {
     name      = "calendar-notes-gitops-signers"

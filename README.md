@@ -30,8 +30,8 @@ Terraform reads every `.tf` file in the folder as one setup, so each file holds 
 | `cluster.tf` | The [kind](https://kind.sigs.k8s.io/) cluster, built by the [tehcyx/kind](https://registry.terraform.io/providers/tehcyx/kind/latest) provider, with a pinned node image and three addresses on `127.0.0.1`: the real app, the test stack and the dashboards |
 | `registry.tf` | The link to the local image registry: the registry joins the cluster's network, and the node learns to fetch images named `localhost:5001/...` from it |
 | `flux.tf` | The sync agent, [Flux](https://fluxcd.io/), from `flux/install.yaml`: its namespace, then its types, then its four controllers (source, kustomize, helm and notification) |
-| `source-secrets.tf` | The sync agent's two secrets: a read-only deploy key for `calendar-notes-gitops` on GitHub, with GitHub's host keys, and the public half of the key that signs the promoted tag |
-| `sync.tf` | What the sync agent follows, from `flux/sync/`: the signed `promoted` tag in `calendar-notes-gitops`, and the sync item that applies the web app |
+| `source-secrets.tf` | The sync agent's two secrets: a read-only deploy key for `calendar-notes-gitops` on GitHub, with GitHub's host keys, and the public half of the key that signs the live tag |
+| `sync.tf` | What the sync agent follows, from `flux/sync/`: the signed `live` tag in `calendar-notes-gitops`, and the sync item that applies the web app |
 | `access.tf` | The pipelines' own login, from `access/pipeline-access.yaml`, which can only create and wipe the test stack in the `calendar-notes-test` namespace, its long-lived token, and the pipelines' key file |
 
 The kind provider can't change a running cluster, so a change to the cluster's settings, such as a port, replaces it. Everything inside it starts over, the registry link is made again, the sync agent is installed again and brings back what runs on it, and the pipelines' key file is written again. The registry and its images are outside the cluster, so they stay.
@@ -52,7 +52,7 @@ Changes are made on `dev`, where a commit starts nothing. When a change is ready
 ## Before the first apply
 
 - **Docker** is running. The cluster runs in it, and the registry link uses the `docker` command.
-- **The release signing key** exists, the one that signs the promoted tag in `calendar-notes-gitops`. Only its public half is read, from the path in the settings file.
+- **The release signing key** exists, the one that signs the live tag in `calendar-notes-gitops`. Only its public half is read, from the path in the settings file.
 - **The image registry** exists: a container named `calendar-notes-registry`, at `localhost:5001`. Terraform never creates, changes or deletes it, so its images survive any rebuild of the cluster. Without it, the apply stops at the registry link with Docker's "No such object" error. Create it once, by hand:
 
 ```sh
@@ -148,7 +148,7 @@ A later apply, or a rebuild, keeps the same key as long as the state is kept, so
 
 ### Check the infrastructure
 
-Check that the sync agent runs, reads the signed `promoted` tag, and has applied the sync item:
+Check that the sync agent runs, reads the signed `live` tag, and has applied the sync item:
 
 ```sh
 flux check
@@ -156,7 +156,7 @@ flux get sources git
 flux get kustomizations
 ```
 
-The source should be ready on the `promoted` tag, and the sync item, `calendar-notes-prod`, ready.
+The source should be ready on the `live` tag, and the sync item, `calendar-notes-prod`, ready.
 
 The observability stack isn't part of the apply. Once the web app runs, install it with a `calendar-notes-platform` pipeline run (see its README).
 

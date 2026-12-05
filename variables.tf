@@ -33,7 +33,7 @@ variable "kubeconfig_path" {
 }
 
 variable "signing_key_pub_path" {
-  description = "Full path to the public half of the key that signs the promoted tag. The sync agent applies only a promoted tag signed by it."
+  description = "Full path to the public half of the key that signs the live tag. The sync agent applies only a live tag signed by it."
   type        = string
 }
 
