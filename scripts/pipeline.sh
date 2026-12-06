@@ -4,7 +4,7 @@
 # It runs only on a test branch, and main moves forward only when a run passes, so main holds only changes whose run passed.
 #
 #   Branch check:          the run is on a test branch, everything is committed, and main has not moved past it.
-#   Stage 1, quick checks: script tests, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
+#   Stage 1, quick checks: script tests, which fail when bats is missing, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
 #   Stage 2, plan:         a plan with the settings file, which shows what an apply would change.
 #   Move main:             main moves forward to the tested commit, the folder switches to main, and the test branch is deleted.
 
@@ -131,7 +131,7 @@ branch_check() {
 }
 
 quick_checks() {
-  step "Script tests" ./scripts/script-tests.sh
+  step "Script tests" env REQUIRE_BATS=1 ./scripts/script-tests.sh
   step "Check the state file setting" state_file_set
   step "Check the settings file setting" var_file_set
   step "Format check" terraform fmt -check -recursive -diff

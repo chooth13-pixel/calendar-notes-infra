@@ -260,7 +260,7 @@ flowchart TD
 | Stage | What runs | What stops the run |
 |---|---|---|
 | Branch check | Checks that the run is on a test branch, that every file is committed, and that `main` has not moved since the branch began | Any other branch, such as `dev`; an uncommitted or untracked file; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
-| 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform init` with the state file's path, then `terraform validate` | A failing script test, no state file or settings file path, a badly formatted file, an unsupported Terraform version, or invalid Terraform code |
+| 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform init` with the state file's path, then `terraform validate` | A failing script test or missing bats submodules, no state file or settings file path, a badly formatted file, an unsupported Terraform version, or invalid Terraform code |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
 | Move main | Moves `main` forward to the tested commit, which only ever fast-forwards it, switches the folder to `main`, and deletes the test branch | `main` can't be fast-forwarded |
 
@@ -290,7 +290,7 @@ git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
 
 All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`: `pre-commit` and `pre-merge-commit` refuse a commit on `main`, and `post-commit`, `post-merge` and `post-rewrite` start the pipeline through `start-pipeline`, on a test branch only.
 
-`./scripts/script-tests.sh` tests `pipeline.sh` itself, with no real Terraform. Stage 1 runs them, so a failing script test stops the run. A copy without the bats submodules skips them with a warning instead, and stage 1 passes, so a run in such a copy leaves `pipeline.sh` untested.
+`./scripts/script-tests.sh` tests `pipeline.sh` itself, with no real Terraform. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
 
 The behavioral tests run in a throwaway git repo. `scripts/tests/pipeline-run.bats` runs the whole pipeline there: the paths given to Terraform, that it never applies, that a pass moves `main` forward and deletes the test branch, that a failed plan leaves `main` and the branch alone, and the branch check's refusals. A mock `terraform` in `scripts/tests/fakes/` comes first on each test's own `PATH`, records each call and passes, or fails its plan when a test asks it to, and the throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
 
