@@ -71,10 +71,10 @@ setup() {
 
 # GIVEN a test branch
 # WHEN the pipeline passed
-# THEN main moves forward to the tested commit
+# THEN main moves forward to the changelog commit after the tested commit
 # AND the test branch is deleted
 # AND the folder is on main
-@test "given a test branch, when the pipeline runs, then main moves forward to the tested commit and the test branch is deleted and the folder is on main" {
+@test "given a test branch, when the pipeline runs, then main moves forward to the changelog commit after the tested commit and the test branch is deleted and the folder is on main" {
   # Arrange
   set_branch test/change
   set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
@@ -87,7 +87,7 @@ setup() {
 
   # Assert
   assert_success
-  assert_equal "$(git -C "$INFRA" rev-parse main)" "$tested"
+  assert_equal "$(git -C "$INFRA" rev-parse main^)" "$tested"
   assert_equal "$(git -C "$INFRA" branch --list test/change)" ""
   assert_equal "$(git -C "$INFRA" branch --show-current)" "main"
 }

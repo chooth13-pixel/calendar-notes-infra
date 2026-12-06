@@ -15,7 +15,9 @@ The infrastructure for calendar-notes as Terraform code: the local cluster, the 
 - [Rebuilding everything](#rebuilding-everything)
 - [State](#state)
 - [Pipeline](#pipeline)
-- [Script tests](#script-tests)
+  - [Script tests](#script-tests)
+- [Commit messages](#commit-messages)
+  - [Changelog](#changelog)
 
 ## What it builds
 
@@ -47,7 +49,7 @@ After cloning:
 3. Set the state file's path (see State): `git config pipeline.stateFile <state-file>`
 4. Write the settings file (see Settings), and set its path: `git config pipeline.varFile <settings-file>`
 
-Changes are made on `dev`, where a commit starts nothing. When a change is ready, put it on a `test/<name>` branch, such as `test/registry-port`: a commit, merge or rebase there starts the pipeline in that terminal, and waits for it. Making a branch alone starts nothing, so make the test branch from `main`, then merge `dev` into it: that merge starts the run. A run that passes moves `main` forward to the tested commit, deletes the test branch and leaves the folder on `main`. A failed run keeps its branch, to look into. A commit or merge on `main` is refused, because `main` only moves when a run passes. Other ways of moving `main` by hand, such as `git reset` or `git branch -f`, are not blocked, so only the pipeline should move `main`. See Pipeline.
+Changes are made on `dev`, where a commit starts nothing. When a change is ready, put it on a `test/<name>` branch, such as `test/registry-port`: a commit, merge or rebase there starts the pipeline in that terminal, and waits for it. Making a branch alone starts nothing, so make the test branch from `main`, then merge `dev` into it: that merge starts the run. A run that passes commits its changelog section and moves `main` forward to that commit, right after the tested one, deletes the test branch and leaves the folder on `main`. A failed run keeps its branch, to look into. A commit or merge on `main` is refused, because `main` only moves when a run passes. Other ways of moving `main` by hand, such as `git reset` or `git branch -f`, are not blocked, so only the pipeline should move `main`. See Pipeline.
 
 ## Before the first apply
 
@@ -259,16 +261,16 @@ flowchart TD
 
 | Stage | What runs | What stops the run |
 |---|---|---|
-| Branch check | Checks that the run is on a test branch, that every file is committed, and that `main` has not moved since the branch began | Any other branch, such as `dev`; an uncommitted or untracked file; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
+| Branch check | Checks that the run is on a test branch, that every file is committed, that `main` has not moved since the branch began, and that every commit on the branch has a typed message (see Commit messages) | A commit message without a type; Any other branch, such as `dev`; an uncommitted or untracked file; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
 | 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform init` with the state file's path, then `terraform validate` | A failing script test or missing bats submodules, no state file or settings file path, a badly formatted file, an unsupported Terraform version, or invalid Terraform code |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
-| Move main | Moves `main` forward to the tested commit, which only ever fast-forwards it, switches the folder to `main`, and deletes the test branch | `main` can't be fast-forwarded |
+| Move main | Adds the run's changelog section and commits it (see Changelog), then moves `main` forward to that commit, which only ever fast-forwards it, switches the folder to `main`, and deletes the test branch | `main` can't be fast-forwarded |
 
-## Script tests
+### Script tests
 
 The script tests use [bats](https://github.com/bats-core/bats-core), a test runner for bash scripts, with its `bats-support` and `bats-assert` helpers. All three are git submodules, copies of their own git repos kept inside this one: bats in `scripts/tests/bats/`, and the helpers in `scripts/tests/test_helper/`. Each is pinned to a release tag. Fetch them after cloning with `git submodule update --init`. To move to a newer one, check out its new tag in the submodule and commit the change.
 
-### Bats submodules installation
+#### Bats submodules installation
 
 The submodules were added once, with these commands from the repo root. A fresh clone doesn't need them: `git clone --recurse-submodules` or `git submodule update --init` fetches them.
 
@@ -286,7 +288,7 @@ git -C scripts/tests/test_helper/bats-support checkout v0.3.0
 git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
 ```
 
-### Layout and behavioral tests
+#### Layout and behavioral tests
 
 All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`: `pre-commit` and `pre-merge-commit` refuse a commit on `main`, and `post-commit`, `post-merge` and `post-rewrite` start the pipeline through `start-pipeline`, on a test branch only.
 
@@ -295,3 +297,27 @@ All scripts live in `scripts/`: the pipeline and the script test runner, with th
 The behavioral tests run in a throwaway git repo. `scripts/tests/pipeline-run.bats` runs the whole pipeline there: the paths given to Terraform, that it never applies, that a pass moves `main` forward and deletes the test branch, that a failed plan leaves `main` and the branch alone, and the branch check's refusals. A mock `terraform` in `scripts/tests/fakes/` comes first on each test's own `PATH`, records each call and passes, or fails its plan when a test asks it to, and the throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
 
 The tests follow [TESTS.md](TESTS.md), and the scripts follow [SCRIPTS.md](SCRIPTS.md).
+
+## Commit messages
+
+Every commit message follows [Conventional Commits](https://www.conventionalcommits.org/): a type, then `: ` and a short summary, such as `feat: add the week view`. A scope in brackets and a `!` for a breaking change are optional, such as `fix(form): keep the date on edit` or `feat!: drop the old storage`. Only the first line is checked; the body below it is free.
+
+| Type | Use it for | Changelog heading |
+|---|---|---|
+| `fix(security)` | A security fix | Security |
+| `feat` | A new feature | Added |
+| `fix` | A bug fix | Fixed |
+| `refactor`, `perf` | A code change that adds no feature and fixes no bug, or one that makes it faster | Changed |
+| `docs`, `test`, `ci`, `chore`, `build`, `style`, `revert` | Docs, tests, the pipeline and other upkeep | Other |
+
+`scripts/commit-message.sh` holds the rule. The `commit-msg` hook refuses a message without a type as you commit, and the pipeline's branch check refuses a test branch holding one, which also catches commits made with the hooks off. Git's own merge messages, which start with `Merge `, are let through. To check a branch before its run: `./scripts/commit-message.sh --range main..HEAD`.
+
+### Changelog
+
+`CHANGELOG.md` gets a section for each passed run, named by its date and the tested commit, such as `2026-12-06 (abc1234)`, newest first. The pipeline writes it as its last step before `main` moves: [git-cliff](https://git-cliff.org/) builds it from the commit messages since the last changelog commit, grouped under the headings above, as `cliff.toml` sets out. The pipeline commits it as `docs: changelog for <name>` with the hooks off, so it starts no run, and `main` then moves forward to that commit, right after the tested one. A failed run adds no section.
+
+The pipeline needs git-cliff 2.14 or later. Download it from its [releases page](https://github.com/orhun/git-cliff/releases) and point this copy at it once; the setting stays in `.git/config`, which is never committed:
+```sh
+git config pipeline.gitCliff <tools-dir>/git-cliff
+```
+A run started by a hook takes `CLIFF` from that setting when it is not already set. Without either, the pipeline uses the git-cliff on the PATH.

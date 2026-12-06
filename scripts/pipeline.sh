@@ -3,16 +3,19 @@
 # The calendar-notes-infra pipeline. Stages run fastest first, and a failing stage stops the run. It never applies: an apply is always run by hand, from main.
 # It runs only on a test branch, and main moves forward only when a run passes, so main holds only changes whose run passed.
 #
-#   Branch check:          the run is on a test branch, everything is committed, and main has not moved past it.
+#   Branch check:          the run is on a test branch, everything is committed, main has not moved past it, and every commit on the branch has a typed message (scripts/commit-message.sh).
 #   Stage 1, quick checks: script tests, which fail when bats is missing, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
 #   Stage 2, plan:         a plan with the settings file, which shows what an apply would change.
-#   Move main:             main moves forward to the tested commit, the folder switches to main, and the test branch is deleted.
+#   Move main:             a CHANGELOG.md section for this run, named by its date and commit, is built by git-cliff from the commit messages and committed with the hooks off. main then moves forward to that commit, the folder switches to main, and the test branch is deleted.
 
 ########################
 ### Pipeline definitions
 ########################
 
 set -uo pipefail
+
+# The git-cliff to use, which writes the changelog. CLIFF can name another one, such as a copy that is not on the PATH.
+readonly cliff="${CLIFF:-git-cliff}"
 
 ## Stages and steps
 
@@ -83,6 +86,37 @@ check_up_to_date() {
 
 ## Moving main
 
+## Changelog
+
+# changelog_start: prints where the new section's commits start: the last changelog commit, or main when there is none yet.
+changelog_start() {
+  local last
+  last=$(git log -1 --format=%H --grep='^docs: changelog for ' HEAD)
+  echo "${last:-main}"
+}
+
+# write_changelog: puts a section, built by git-cliff from the commit messages since the last changelog commit, above the newest section in CHANGELOG.md. A range with no typed commit gets its heading only.
+# Use it as: write_changelog "<heading>"
+write_changelog() {
+  local heading=$1 section
+  section=$("$cliff" --config cliff.toml --unreleased --tag "$heading" "$(changelog_start)..HEAD") || return 1
+  section="${section:-## $heading}" awk '!done && /^## /{print ENVIRON["section"]; print ""; done=1} {print} END{if(!done){print ""; print ENVIRON["section"]}}' CHANGELOG.md > CHANGELOG.md.new && mv CHANGELOG.md.new CHANGELOG.md
+}
+
+# run_name: prints this run's name for the changelog, as this repo has no versions: today's date and the tested commit, such as "2026-12-06 (abc1234)".
+run_name() {
+  echo "$(date +%F) ($(git rev-parse --short HEAD))"
+}
+
+# add_changelog: writes the section and commits it on the test branch as "docs: changelog for <version>", so main moves to that commit. Git hooks are off for the commit, so it starts no run.
+# Use it as: add_changelog "<heading>" "<version>"
+add_changelog() {
+  local heading=$1 version=$2
+  write_changelog "$heading" || return 1
+  git add CHANGELOG.md && git -c core.hooksPath=/dev/null commit --quiet --message "docs: changelog for $version" || return 1
+  echo "CHANGELOG.md has a new section: $heading."
+}
+
 # move_main: moves main forward to the current commit.
 # "git fetch . HEAD:main" only fast-forwards main, and refuses anything else.
 move_main() {
@@ -128,6 +162,7 @@ branch_check() {
   step "Check it is a test branch" check_test_branch "$run_branch"
   step "Check everything is committed" check_committed
   step "Check main has not moved past it" check_up_to_date
+  step "Check the commit messages" ./scripts/commit-message.sh --range main..HEAD
 }
 
 quick_checks() {
@@ -146,6 +181,7 @@ plan_stage() {
 # Use it as: run_stage "<name>" main_stage "<branch>"
 main_stage() {
   local run_branch=$1
+  step "Add the changelog section" add_changelog "$(run_name)" "$(run_name)"
   step "Move main forward" move_main
   step "Delete the test branch" drop_test_branch "$run_branch"
 }

@@ -8,6 +8,8 @@ load 'test_helper/bats-assert/load'
 
 # use_fakes: puts the mock tools in scripts/tests/fakes first on this test's PATH, so the script calls them instead of the real terraform. Each call is written to a log file. The change ends with the test.
 use_fakes() {
+  # A pipeline that runs these tests passes on its own CLIFF, which names the real git-cliff, so it is cleared here.
+  unset CLIFF
   export PATH="$BATS_TEST_DIRNAME/fakes:$PATH"
   export FAKE_LOG="$BATS_TEST_TMPDIR/calls.log"
   : > "$FAKE_LOG"
@@ -20,7 +22,7 @@ isolate_git() {
   export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
 }
 
-# make_infra_repo: makes a throwaway infra repo with a copy of versions.tf, and of pipeline.sh in its scripts folder, on main with one commit. Its scripts/script-tests.sh is a mock that records its call and passes, so a test run never starts the script tests inside itself.
+# make_infra_repo: makes a throwaway infra repo with a copy of versions.tf, and of pipeline.sh in its scripts folder, on main with one commit. Its scripts/script-tests.sh is a mock that records its call and passes, so a test run never starts the script tests inside itself. Its scripts/commit-message.sh is a mock too, which records its call and passes, so the tests' own commit messages need no type. A CHANGELOG.md with only its title gives the changelog step a file to add to.
 # Use it as: make_infra_repo "<folder>"
 make_infra_repo() {
   local dir=$1
@@ -30,6 +32,9 @@ make_infra_repo() {
   cp "$BATS_TEST_DIRNAME/../pipeline.sh" "$dir/scripts/"
   printf '#!/usr/bin/env bash\necho "script-tests.sh" >> "$FAKE_LOG"\n' > "$dir/scripts/script-tests.sh"
   chmod +x "$dir/scripts/script-tests.sh"
+  printf '#!/usr/bin/env bash\necho "commit-message.sh $*" >> "$FAKE_LOG"\n' > "$dir/scripts/commit-message.sh"
+  chmod +x "$dir/scripts/commit-message.sh"
+  printf '# Changelog\n' > "$dir/CHANGELOG.md"
   git -C "$dir" add --all && git -C "$dir" commit --quiet --message "Start"
 }
 
