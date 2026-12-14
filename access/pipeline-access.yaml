@@ -20,12 +20,16 @@ metadata:
   name: pipeline
   namespace: calendar-notes-test
 rules:
-  # Create, change and wipe the test stack: the web app's Deployment and Service.
+  # Create, change and wipe the test stack: the web app's Deployment and Service, and its route to the shared https Gateway.
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # The Gateway itself belongs to calendar-notes-platform; this login can only add routes in this namespace, never change the Gateway. The rule works before the Gateway API definitions are installed, so a fresh cluster can be built before the platform's first run.
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   # Read-only, to wait until the web app is up.
   - apiGroups: ["apps"]

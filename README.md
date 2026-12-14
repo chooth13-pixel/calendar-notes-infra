@@ -34,7 +34,7 @@ Terraform reads every `.tf` file in the folder as one setup, so each file holds 
 | `flux.tf` | The sync agent, [Flux](https://fluxcd.io/), from `flux/install.yaml`: its namespace, then its types, then its four controllers (source, kustomize, helm and notification) |
 | `source-secrets.tf` | The sync agent's two secrets: a read-only deploy key for `calendar-notes-gitops` on GitHub, with GitHub's host keys, and the public half of the key that signs the live tag |
 | `sync.tf` | What the sync agent follows, from `flux/sync/`: the signed `live` tag in `calendar-notes-gitops`, and the sync item that applies the web app |
-| `access.tf` | The pipelines' own login, from `access/pipeline-access.yaml`, which can only create and wipe the test stack in the `calendar-notes-test` namespace, its long-lived token, and the pipelines' key file |
+| `access.tf` | The pipelines' own login, from `access/pipeline-access.yaml`, which can only create and wipe the test stack in the `calendar-notes-test` namespace, including its route to the shared https Gateway, its long-lived token, and the pipelines' key file |
 
 The kind provider can't change a running cluster, so a change to the cluster's settings, such as a port, replaces it. Everything inside it starts over, the registry link is made again, the sync agent is installed again and brings back what runs on it, and the pipelines' key file is written again. The registry and its images are outside the cluster, so they stay.
 
@@ -167,11 +167,13 @@ Check what the pipelines' key file can do:
 ```sh
 kubectl --kubeconfig <key-file> --context kind-calendar-notes auth whoami
 kubectl --kubeconfig <key-file> --context kind-calendar-notes -n calendar-notes-test auth can-i create deployments
+kubectl --kubeconfig <key-file> --context kind-calendar-notes -n calendar-notes-test auth can-i create httproutes.gateway.networking.k8s.io
+kubectl --kubeconfig <key-file> --context kind-calendar-notes -n calendar-notes auth can-i create httproutes.gateway.networking.k8s.io
 kubectl --kubeconfig <key-file> --context kind-calendar-notes -n calendar-notes auth can-i patch deployments
 kubectl --kubeconfig <key-file> --context kind-calendar-notes auth can-i create namespaces
 ```
 
-The first line should name `system:serviceaccount:calendar-notes-test:pipeline`. The second should say `yes`, and the last two `no`.
+The first line should name `system:serviceaccount:calendar-notes-test:pipeline`. The second and third should say `yes`, and the last three `no`.
 
 ## Upgrading the sync agent
 
