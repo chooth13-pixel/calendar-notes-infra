@@ -2,6 +2,12 @@
 
 Each release's changes, newest first. The pipeline adds a section for each release, built from the commit messages (see README.md, Commit messages).
 
+## 2026-12-16 (e659459)
+
+### Other
+
+- Start reason comments with "Reason: " (docs)
+
 ## 2026-12-14 (e27251b)
 
 ### Added
