@@ -42,6 +42,8 @@ The kind provider can't change a running cluster, so a change to the cluster's s
 
 Needs [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or any newer 1.x. An older or a 2.x Terraform stops at its first command, with a message naming the versions this repo accepts.
 
+Also needs [terraform-docs](https://terraform-docs.io/user-guide/installation/) 0.25.x on the PATH, as the git hooks and the pipeline call it by name. It writes the Settings section's tables from `variables.tf` and `outputs.tf`. Any other version stops with a message naming the versions this repo accepts, as set in `.terraform-docs.yml`. With the git hooks on (see below), each commit off `main` writes the tables again and adds `README.md` to that commit, so they follow the code without a step by hand. As that adds the whole file, a commit stops while `README.md` has changes that aren't staged. The pipeline stops when they are out of date, such as after a commit made with the hooks skipped; run `terraform-docs .` to write them by hand.
+
 After cloning:
 
 1. Fetch the script test tools: `git submodule update --init`
@@ -84,13 +86,23 @@ Reference: https://hub.docker.com/_/registry
 
 The settings are in `variables.tf`. Where there is a default, it is the real infrastructure's value. The two file paths have none, because they differ on every machine, so every apply, and the pipeline, takes a settings file outside the repo.
 
-| Setting | What it is | Default |
-|---|---|---|
-| `cluster_name` | The cluster's name; its node container is `<cluster-name>-control-plane` | `calendar-notes` |
-| `host_ports` | The ports on `127.0.0.1` for the real app, the test stack and the dashboards; they must all differ | `8080`, `8081`, `8082` |
-| `kubeconfig_path` | The file where kind merges the cluster's login, leaving other clusters' logins in it as they are; a path starting with `~` works | `~/.kube/config` |
-| `signing_key_pub_path` | The path to the public half of the release signing key; a path starting with `~` works | None |
-| `pipeline_kubeconfig_path` | The path where the pipelines' key file is written, outside the repos; a path starting with `~` works | None |
+<!-- BEGIN_TF_DOCS -->
+### Inputs
+
+| Name | Description | Default |
+| ---- | ----------- | ------- |
+| cluster\_name | Name of the kind cluster. Its node container is named after it, `<cluster_name>-control-plane`. | `"calendar-notes"` |
+| host\_ports | Ports on 127.0.0.1 for the real app, the test stack and the dashboards. They must all differ. | <pre>{<br/>  "app": 8080,<br/>  "dashboards": 8082,<br/>  "test": 8081<br/>}</pre> |
+| kubeconfig\_path | File where kind merges the cluster's login, next to any other clusters' logins in it. A path starting with `~` works. | `"~/.kube/config"` |
+| pipeline\_kubeconfig\_path | Path where the pipelines' key file is written, outside the repos. A path starting with `~` works. It can only create and wipe the test stack. | n/a |
+| signing\_key\_pub\_path | Path to the public half of the key that signs the live tag. A path starting with `~` works. The sync agent applies only a live tag signed by it. | n/a |
+
+### Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| deploy\_key\_public | The deploy key's public half. Add it on GitHub, in the calendar-notes-gitops repo's Settings, then Deploy keys, with write access off. Until then the sync agent can't read the repo. |
+<!-- END_TF_DOCS -->
 
 The real settings file, such as `<settings-file>`:
 
@@ -264,7 +276,7 @@ flowchart TD
 | Stage | What runs | What stops the run |
 |---|---|---|
 | Branch check | Checks that the run is on a test branch, that every file is committed, that `main` has not moved since the branch began, and that every commit on the branch has a typed message (see Commit messages) | A commit message without a type; Any other branch, such as `dev`; an uncommitted or untracked file; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
-| 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform init` with the state file's path, then `terraform validate` | A failing script test or missing bats submodules, no state file or settings file path, a badly formatted file, an unsupported Terraform version, or invalid Terraform code |
+| 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform-docs --output-check .`, `terraform init` with the state file's path, then `terraform validate` | A failing script test or missing bats submodules, no state file or settings file path, a badly formatted file, settings tables that don't match the code or an unsupported terraform-docs version, an unsupported Terraform version, or invalid Terraform code |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
 | Move main | Adds the run's changelog section and commits it (see Changelog), then moves `main` forward to that commit, which only ever fast-forwards it, switches the folder to `main`, and deletes the test branch | `main` can't be fast-forwarded |
 
@@ -292,7 +304,7 @@ git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
 
 #### Layout and behavioral tests
 
-All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`: `pre-commit` and `pre-merge-commit` refuse a commit on `main`, and `post-commit`, `post-merge` and `post-rewrite` start the pipeline through `start-pipeline`, on a test branch only.
+All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`: `pre-commit` and `pre-merge-commit` refuse a commit on `main`, `pre-commit` also writes the Settings section's tables and adds `README.md` to every other commit, and `post-commit`, `post-merge` and `post-rewrite` start the pipeline through `start-pipeline`, on a test branch only.
 
 `./scripts/script-tests.sh` tests `pipeline.sh` itself, with no real Terraform. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
 

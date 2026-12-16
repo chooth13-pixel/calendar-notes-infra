@@ -1,5 +1,13 @@
 #!/bin/sh
 # Refuses a commit on main, because main only moves when a run on a test branch passes (see README.md, Pipeline).
-[ "$(git branch --show-current)" = main ] || exit 0
-echo "Commits on main are refused. Put the change on a test/<name> branch." >&2
-exit 1
+# On any other branch, it writes the Settings section's tables in README.md from variables.tf and outputs.tf, and adds README.md to the commit, so the tables always match the code (see README.md, Settings).
+if [ "$(git branch --show-current)" = main ]; then
+  echo "Commits on main are refused. Put the change on a test/<name> branch." >&2
+  exit 1
+fi
+# Reason: adding README.md stages the whole file, so a hand edit that isn't staged would go into the commit unseen.
+if ! git diff --quiet -- README.md; then
+  echo "README.md has changes that aren't staged. Stage them with \"git add README.md\", or put them aside with \"git stash push README.md\", then commit again." >&2
+  exit 1
+fi
+terraform-docs . >/dev/null && git add README.md

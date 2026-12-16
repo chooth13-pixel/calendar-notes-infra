@@ -1,0 +1,24 @@
+formatter: "markdown table"
+
+version: ">= 0.25.0, < 0.26.0"
+
+sections:
+  show:
+    - inputs
+    - outputs
+
+output:
+  file: README.md
+  mode: inject
+  template: |-
+    <!-- BEGIN_TF_DOCS -->
+    {{ .Content }}
+    <!-- END_TF_DOCS -->
+
+settings:
+  anchor: false
+  default: true
+  escape: true
+  indent: 3
+  required: false
+  type: false

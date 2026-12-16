@@ -170,6 +170,7 @@ quick_checks() {
   step "Check the state file setting" state_file_set
   step "Check the settings file setting" var_file_set
   step "Format check" terraform fmt -check -recursive -diff
+  step "Docs check" terraform-docs --output-check .
   step "Init" init
   step "Validate" terraform validate
 }

@@ -6,7 +6,7 @@ bats_require_minimum_version 1.5.0
 load 'test_helper/bats-support/load'
 load 'test_helper/bats-assert/load'
 
-# use_fakes: puts the mock tools in scripts/tests/fakes first on this test's PATH, so the script calls them instead of the real terraform. Each call is written to a log file. The change ends with the test.
+# use_fakes: puts the mock tools in scripts/tests/fakes first on this test's PATH, so the script calls them instead of the real terraform and terraform-docs. Each call is written to a log file. The change ends with the test.
 use_fakes() {
   # Reason: a pipeline that runs these tests passes on its own CLIFF, which names the real git-cliff, so it is cleared here.
   unset CLIFF
@@ -45,6 +45,18 @@ set_up_repo() {
   make_infra_repo "$INFRA"
 }
 
+# set_up_hooks_repo: makes a throwaway repo with a copy of the repo's pre-commit hook turned on, a README.md, and one commit on main, made with the hooks off.
+set_up_hooks_repo() {
+  isolate_git
+  export INFRA="$BATS_TEST_TMPDIR/infra"
+  git init --quiet --initial-branch=main "$INFRA"
+  mkdir "$INFRA/.githooks"
+  cp "$BATS_TEST_DIRNAME/../../.githooks/pre-commit" "$INFRA/.githooks/"
+  printf '# Readme\n' > "$INFRA/README.md"
+  git -C "$INFRA" add --all && git -C "$INFRA" -c core.hooksPath=/dev/null commit --quiet --message "Start"
+  git -C "$INFRA" config core.hooksPath .githooks
+}
+
 ## Values a test depends on, set in its Arrange section
 
 # set_state_file: gives the pipeline the state file's path, as the git hooks do from git config pipeline.stateFile.
@@ -63,6 +75,12 @@ set_var_file() {
 # Use it as: set_plan_result <exit code>
 set_plan_result() {
   export FAKE_PLAN_RESULT=$1
+}
+
+# set_docs_check_result: sets what the mock terraform-docs check ends with: 0 passes, anything else fails, as when the README's tables are out of date.
+# Use it as: set_docs_check_result <exit code>
+set_docs_check_result() {
+  export FAKE_DOCS_RESULT=$1
 }
 
 # set_branch: makes a branch from main in the throwaway infra repo, with one commit that adds a file, and leaves the repo on it.

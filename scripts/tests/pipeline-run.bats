@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform and a mock script-tests.sh. They check a run on a test branch, the branch check's refusals, and how main moves. The layout follows TESTS.md.
+# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform, a mock terraform-docs and a mock script-tests.sh. They check a run on a test branch, the branch check's refusals, and how main moves. The layout follows TESTS.md.
 
 load helpers
 
@@ -110,6 +110,36 @@ setup() {
   run "$INFRA/scripts/pipeline.sh"
 
   # Assert
+  assert_failure
+  assert_equal "$(git -C "$INFRA" rev-parse main)" "$before"
+  assert_equal "$(git -C "$INFRA" branch --show-current)" "test/change"
+}
+
+# Feature: Generated settings tables
+
+# GIVEN a test branch
+# AND a README whose settings tables are out of date
+# WHEN the pipeline runs
+# THEN it fails before the plan
+# AND main stays where it was
+# AND the test branch is kept
+@test "given a test branch with out-of-date settings tables, when the pipeline runs, then it fails before the plan and main stays where it was and the test branch is kept" {
+  # Arrange
+  set_branch test/change
+  set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
+  set_var_file "$BATS_TEST_TMPDIR/settings/infra.tfvars"
+  set_docs_check_result 1
+  local before
+  before=$(git -C "$INFRA" rev-parse main)
+
+  # Act
+  run "$INFRA/scripts/pipeline.sh"
+
+  # Assert
+  assert_failure
+  run grep --fixed-strings "terraform-docs --output-check ." "$FAKE_LOG"
+  assert_success
+  run grep --fixed-strings "terraform plan" "$FAKE_LOG"
   assert_failure
   assert_equal "$(git -C "$INFRA" rev-parse main)" "$before"
   assert_equal "$(git -C "$INFRA" branch --show-current)" "test/change"
