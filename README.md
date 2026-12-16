@@ -88,11 +88,11 @@ The settings are in `variables.tf`. Where there is a default, it is the real inf
 |---|---|---|
 | `cluster_name` | The cluster's name; its node container is `<cluster-name>-control-plane` | `calendar-notes` |
 | `host_ports` | The ports on `127.0.0.1` for the real app, the test stack and the dashboards; they must all differ | `8080`, `8081`, `8082` |
-| `kubeconfig_path` | The file where kind merges the cluster's login, leaving other clusters' logins in it as they are | `~/.kube/config` |
-| `signing_key_pub_path` | The full path to the public half of the release signing key | None |
-| `pipeline_kubeconfig_path` | The full path where the pipelines' key file is written, outside the repos | None |
+| `kubeconfig_path` | The file where kind merges the cluster's login, leaving other clusters' logins in it as they are; a path starting with `~` works | `~/.kube/config` |
+| `signing_key_pub_path` | The path to the public half of the release signing key; a path starting with `~` works | None |
+| `pipeline_kubeconfig_path` | The path where the pipelines' key file is written, outside the repos; a path starting with `~` works | None |
 
-Terraform doesn't turn a leading `~` into the home folder inside a settings file, so write full paths. The real settings file, such as `<settings-file>`:
+The real settings file, such as `<settings-file>`:
 
 ```hcl
 signing_key_pub_path     = "<signing-key>.pub"

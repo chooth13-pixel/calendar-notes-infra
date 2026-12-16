@@ -27,17 +27,17 @@ variable "host_ports" {
 }
 
 variable "kubeconfig_path" {
-  description = "File where kind merges the cluster's login, next to any other clusters' logins in it."
+  description = "File where kind merges the cluster's login, next to any other clusters' logins in it. A path starting with ~ works."
   type        = string
   default     = "~/.kube/config"
 }
 
 variable "signing_key_pub_path" {
-  description = "Full path to the public half of the key that signs the live tag. The sync agent applies only a live tag signed by it."
+  description = "Path to the public half of the key that signs the live tag. A path starting with ~ works. The sync agent applies only a live tag signed by it."
   type        = string
 }
 
 variable "pipeline_kubeconfig_path" {
-  description = "Full path where the pipelines' key file is written, outside the repos. It can only create and wipe the test stack."
+  description = "Path where the pipelines' key file is written, outside the repos. A path starting with ~ works. It can only create and wipe the test stack."
   type        = string
 }

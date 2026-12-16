@@ -49,7 +49,7 @@ resource "kubernetes_secret_v1" "signers" {
   }
 
   data = {
-    "release-signer.sshpub" = file(var.signing_key_pub_path)
+    "release-signer.sshpub" = file(pathexpand(var.signing_key_pub_path))
   }
 
   depends_on = [kubectl_manifest.flux_namespaces]

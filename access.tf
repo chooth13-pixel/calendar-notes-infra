@@ -46,7 +46,7 @@ locals {
 
 # The pipelines' key file, outside the repos and readable only by its owner. It holds the cluster's address and certificate, and the login's token, so it changes whenever the cluster is rebuilt.
 resource "local_sensitive_file" "pipeline_kubeconfig" {
-  filename             = var.pipeline_kubeconfig_path
+  filename             = pathexpand(var.pipeline_kubeconfig_path)
   file_permission      = "0600"
   directory_permission = "0700"
 
