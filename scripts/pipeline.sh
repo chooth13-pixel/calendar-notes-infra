@@ -20,7 +20,7 @@ readonly cliff="${CLIFF:-git-cliff}"
 ## Stages and steps
 
 # fail_run: prints which step failed, and ends the whole run.
-# "current_stage" is a local variable of run_stage. Bash lets a function see the local variables of the functions that called it, so every step inside a stage can read it.
+# Reason: "current_stage" is a local variable of run_stage, and bash lets a function see the local variables of the functions that called it, so every step inside a stage can read it.
 # Use it as: fail_run "<step name>"
 fail_run() {
   local step_name=$1
@@ -68,7 +68,7 @@ check_test_branch() {
 }
 
 # check_committed: fails when any file is uncommitted or untracked, and names those files.
-# The stages read the files on disk, but main moves to the commit, so the two must match.
+# Reason: the stages read the files on disk, but main moves to the commit, so the two must match.
 check_committed() {
   local changes
   changes=$(git status --porcelain)
@@ -118,14 +118,14 @@ add_changelog() {
 }
 
 # move_main: moves main forward to the current commit.
-# "git fetch . HEAD:main" only fast-forwards main, and refuses anything else.
+# Reason: "git fetch . HEAD:main" only fast-forwards main, and refuses anything else.
 move_main() {
   git fetch --quiet . HEAD:main || return 1
   echo "main is now at $(git rev-parse --short HEAD)."
 }
 
 # drop_test_branch: switches this folder to main, which now holds the same commit, so no file changes, then deletes the test branch that passed.
-# "git branch -d" deletes only a branch that main already holds, and refuses anything else.
+# Reason: "git branch -d" deletes only a branch that main already holds, and refuses anything else.
 # Use it as: drop_test_branch "<branch>"
 drop_test_branch() {
   local name=$1
@@ -205,7 +205,7 @@ main() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  # "trap ... INT" ends the run on Ctrl-C as soon as the command running then returns, with 130, the usual code for Ctrl-C.
+  # Reason: without "trap ... INT", bash stops on Ctrl-C only when the command running then was killed by it, so a tool that catches Ctrl-C could let the run carry on; with it, the run ends as soon as that command returns, with 130, the usual code for Ctrl-C.
   trap 'exit 130' INT
   main
 fi

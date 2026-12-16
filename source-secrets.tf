@@ -5,7 +5,8 @@ resource "tls_private_key" "deploy" {
   algorithm = "ED25519"
 }
 
-# GitHub's published host keys, so the sync agent connects only to the real GitHub.
+# GitHub's published host keys.
+# Reason: the sync agent then connects only to the real GitHub.
 data "http" "github_meta" {
   url             = "https://api.github.com/meta"
   request_headers = { Accept = "application/vnd.github+json" }
@@ -39,7 +40,8 @@ resource "kubernetes_secret_v1" "deploy_key" {
   depends_on = [kubectl_manifest.flux_namespaces]
 }
 
-# The trusted signing key: only the public half of the key that signs the live tag. It is not a secret, but Flux reads trusted keys from a secret. Its name must end in .sshpub.
+# The trusted signing key: only the public half of the key that signs the live tag. Its name must end in .sshpub.
+# Reason: it is not a secret, but Flux reads trusted keys from a secret.
 resource "kubernetes_secret_v1" "signers" {
   metadata {
     name      = "calendar-notes-gitops-signers"

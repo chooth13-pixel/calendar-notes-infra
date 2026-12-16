@@ -1,7 +1,8 @@
 # The sync agent, Flux, at its pinned version. flux/install.yaml is Flux's own install file for that version, with the same four controllers as `flux install`: source, kustomize, helm and notification.
 # To upgrade Flux, replace the file with the output of `flux install --version=<new version> --export` from the new flux tool, then apply.
 
-# Splits the install file into its separate Kubernetes documents. Reading the file needs no cluster, so a plan works before the cluster exists.
+# Splits the install file into its separate Kubernetes documents.
+# Reason: reading the file needs no cluster, so a plan works before the cluster exists.
 data "kubectl_file_documents" "flux_install" {
   content = file("${path.module}/flux/install.yaml")
 }
@@ -9,7 +10,7 @@ data "kubectl_file_documents" "flux_install" {
 locals {
   flux_documents = data.kubectl_file_documents.flux_install.manifests
 
-  # The install file in three groups, applied in order: each group needs the one before it to exist first.
+  # Reason: each group needs the one before it to exist first, so the install file is applied in three groups, in order.
   flux_namespaces  = { for key, doc in local.flux_documents : key => doc if yamldecode(doc).kind == "Namespace" }
   flux_types       = { for key, doc in local.flux_documents : key => doc if yamldecode(doc).kind == "CustomResourceDefinition" }
   flux_controllers = { for key, doc in local.flux_documents : key => doc if !contains(["Namespace", "CustomResourceDefinition"], yamldecode(doc).kind) }

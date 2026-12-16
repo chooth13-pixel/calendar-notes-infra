@@ -27,11 +27,12 @@ rules:
   - apiGroups: [""]
     resources: ["services"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # The Gateway itself belongs to calendar-notes-platform; this login can only add routes in this namespace, never change the Gateway. The rule works before the Gateway API definitions are installed, so a fresh cluster can be built before the platform's first run.
+  # The Gateway itself belongs to calendar-notes-platform; this login can only add routes in this namespace, never change the Gateway.
+  # Reason: the rule works before the Gateway API definitions are installed, so a fresh cluster can be built before the platform's first run.
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["httproutes"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # Read-only, to wait until the web app is up.
+  # Reason: read-only access is enough to wait until the web app is up.
   - apiGroups: ["apps"]
     resources: ["replicasets"]
     verbs: ["get", "list", "watch"]

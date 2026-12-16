@@ -6,7 +6,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 10m
-  # On a fresh cluster the web app can take longer than the wait below to start, while its image is fetched. This retries soon after, rather than at the next interval.
+  # Reason: on a fresh cluster the web app can take longer than the wait below to start, while its image is fetched, so this retries soon after, rather than at the next interval.
   retryInterval: 1m
   sourceRef:
     kind: GitRepository

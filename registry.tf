@@ -1,4 +1,5 @@
-# The link between the cluster and the local image registry. The registry container itself is set up by hand and stays outside Terraform, so its images survive any rebuild of the cluster (see README.md, Before the first apply).
+# The link between the cluster and the local image registry. The registry container itself is set up by hand (see README.md, Before the first apply).
+# Reason: the registry stays outside Terraform, so its images survive any rebuild of the cluster.
 
 locals {
   registry_container = "calendar-notes-registry"
@@ -8,11 +9,12 @@ locals {
 }
 
 resource "terraform_data" "registry_link" {
-  # Done again whenever the cluster is rebuilt, because a new node starts without the link.
+  # Reason: a new node starts without the link, so this runs again whenever the cluster is rebuilt.
   triggers_replace = [kind_cluster.this.id]
 
   provisioner "local-exec" {
-    # Joins the registry to the kind network only if it isn't joined yet: it stays joined across rebuilds, and joining twice fails. Then tells the node's container runtime to fetch images named localhost:5001/... from the registry container.
+    # Joins the registry to the kind network if it isn't joined yet, then tells the node's container runtime to fetch images named localhost:5001/... from the registry container.
+    # Reason: the join is skipped when the registry is already on the kind network, because it stays joined across rebuilds, and joining twice fails.
     command = <<-EOT
       set -e
       if [ "$(docker inspect -f '{{if index .NetworkSettings.Networks "kind"}}joined{{end}}' ${local.registry_container})" != joined ]; then

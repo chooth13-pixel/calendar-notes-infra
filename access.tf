@@ -10,7 +10,7 @@ locals {
   access_rules      = { for key, doc in local.access_documents : key => doc if yamldecode(doc).kind != "Namespace" }
 }
 
-# The test namespace first, because the login and its rules live in it.
+# Reason: the login and its rules live in the test namespace, so it comes first.
 resource "kubectl_manifest" "access_namespaces" {
   for_each  = local.access_namespaces
   yaml_body = each.value
@@ -40,7 +40,7 @@ resource "kubernetes_secret_v1" "pipeline_token" {
 }
 
 locals {
-  # The key file's names: the cluster and context are named like kind's own, kind-<cluster name>, which the pipeline scripts expect.
+  # Reason: the key file's cluster and context are named like kind's own, kind-<cluster name>, which the pipeline scripts expect.
   pipeline_context = "kind-${var.cluster_name}"
 }
 

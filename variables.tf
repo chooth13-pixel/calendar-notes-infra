@@ -13,7 +13,7 @@ variable "host_ports" {
     test       = number
     dashboards = number
   })
-  # The real app's port must never change on the real infrastructure: the browser keeps its data per address, so a new port hides the saved events.
+  # Reason: the browser keeps its data per address, so a new port hides the saved events, and the real app's port must never change on the real infrastructure.
   default = {
     app        = 8080
     test       = 8081
