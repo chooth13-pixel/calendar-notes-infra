@@ -1,10 +1,35 @@
 # calendar-notes-infra
 
-The infrastructure for calendar-notes as Terraform code: the local cluster, the image registry's link to it, the sync agent and what it follows, and the pipelines' access. Terraform builds the infrastructure, and the sync agent alone manages the web app that runs on it, described in `calendar-notes-gitops`. The observability stack, the shared services beside it, is installed by `calendar-notes-platform`'s own pipeline, not by the sync agent.
+Part of Calendar Notes, with its docs in [`calendar-notes-docs`](https://github.com/chooth13-pixel/calendar-notes-docs) and its sibling repos [`calendar-notes-web`](https://github.com/chooth13-pixel/calendar-notes-web), [`calendar-notes-gitops`](https://github.com/chooth13-pixel/calendar-notes-gitops) and [`calendar-notes-platform`](https://github.com/chooth13-pixel/calendar-notes-platform).
+
+Calendar Notes is a calendar web app that keeps its events in the browser and opens even when the server is off. This repo builds the ground it runs on, as Terraform code: a local kind cluster, its link to the image registry, the Flux sync agent and what it follows, and the pipelines' own narrow login. Terraform hands over at that point: from then on the sync agent alone runs the web app, from a signed tag in `calendar-notes-gitops`, so the app changes only when that tag moves. The observability stack beside it comes from `calendar-notes-platform`'s own pipeline.
+
+```mermaid
+flowchart TD
+  settings["Settings file, outside the repo"] --> apply["terraform apply, by hand from main"]
+  apply --> cluster["kind cluster, with three addresses on 127.0.0.1"]
+  apply --> registry["Registry link: the node fetches localhost:5001 images"]
+  apply --> flux["Flux, the sync agent"]
+  apply --> secrets["Read-only deploy key and the live tag's signing key"]
+  apply --> access["Pipelines' login: the test stack only"]
+  apply -. "kept outside the repo" .-> state[("State file")]
+  secrets --> flux
+  gitops["Signed live tag in calendar-notes-gitops"] -- "signature checked" --> flux
+  flux --> app(["Flux runs the web app in the cluster"])
+```
+
+- **One apply builds it all:** the cluster, the registry link, the sync agent, its secrets and the pipelines' login, from nothing or as a change, with the plan shown first.
+- **A hand-over, not a deploy:** Terraform never applies the web app; the sync agent applies only a `live` tag signed by the release key.
+- **Least access for the pipelines:** their login can only create and wipe the test stack.
+- **Checked before `main` moves:** every change runs the script tests, format, docs and validate checks and a plan on a test branch; an apply runs by hand, from `main` only.
+- **Secrets stay out of the repo:** the state, which holds the keys in plain text, and the settings file live outside it, in a private folder.
+
+How this repo fits with the others is in [How the repos fit together](https://github.com/chooth13-pixel/calendar-notes-docs/blob/main/explanation/architecture.md). What phase 1 taught, across all the repos, is on the [lessons page](https://github.com/chooth13-pixel/calendar-notes-docs/blob/main/explanation/lessons/01-offline.md).
 
 ## Contents
 
-- [What it builds](#what-it-builds)
+- [Where it lives](#where-it-lives)
+- [Checks](#checks)
 - [Getting started](#getting-started)
 - [Before the first apply](#before-the-first-apply)
 - [Settings](#settings)
@@ -15,43 +40,60 @@ The infrastructure for calendar-notes as Terraform code: the local cluster, the 
 - [Rebuilding everything](#rebuilding-everything)
 - [State](#state)
 - [Pipeline](#pipeline)
+  - [Git hooks](#git-hooks)
   - [Script tests](#script-tests)
 - [Commit messages](#commit-messages)
   - [Changelog](#changelog)
 
-## What it builds
+## Where it lives
 
-Terraform reads every `.tf` file in the folder as one setup, so each file holds one part. The names follow [HashiCorp's style guide](https://developer.hashicorp.com/terraform/language/style), with the resources split by topic.
+Terraform reads every `.tf` file in the folder as one setup, split by topic after [HashiCorp's style guide](https://developer.hashicorp.com/terraform/language/style). Each file opens with a comment on what it builds.
 
-| File | What it builds |
-|---|---|
-| `versions.tf` | Nothing: it pins Terraform's version and each provider, and sets where the state lives |
-| `providers.tf` | Nothing: it tells the providers that work inside the cluster how to reach it, straight from the new cluster's address and certificates, so one apply builds the cluster and everything on it |
-| `variables.tf` | Nothing: it holds the settings (see Settings) |
-| `outputs.tf` | Nothing: it shows the deploy key's public half after an apply (see After an apply) |
-| `cluster.tf` | The [kind](https://kind.sigs.k8s.io/) cluster, built by the [tehcyx/kind](https://registry.terraform.io/providers/tehcyx/kind/latest) provider, with a pinned node image and three addresses on `127.0.0.1`: the real app, the test stack and the dashboards |
-| `registry.tf` | The link to the local image registry: the registry joins the cluster's network, and the node learns to fetch images named `localhost:5001/...` from it |
-| `flux.tf` | The sync agent, [Flux](https://fluxcd.io/), from `flux/install.yaml`: its namespace, then its types, then its four controllers (source, kustomize, helm and notification) |
-| `source-secrets.tf` | The sync agent's two secrets: a read-only deploy key for `calendar-notes-gitops` on GitHub, with GitHub's host keys, and the public half of the key that signs the live tag |
-| `sync.tf` | What the sync agent follows, from `flux/sync/`: the signed `live` tag in `calendar-notes-gitops`, and the sync item that applies the web app |
-| `access.tf` | The pipelines' own login, from `access/pipeline-access.yaml`, which can only create and wipe the test stack in the `calendar-notes-test` namespace, including its route to the shared https Gateway, its long-lived token, and the pipelines' key file |
+| Folder or file | What it holds | Details |
+|---|---|---|
+| `versions.tf`, `providers.tf` | Terraform's and the providers' pinned versions, the state's backend, and how the providers reach the new cluster | [State](#state) |
+| `variables.tf`, `outputs.tf`, `.terraform-docs.yml` | The settings, the deploy key output, and how their tables are written | [Settings](#settings) |
+| `cluster.tf` | The [kind](https://kind.sigs.k8s.io/) cluster | [Rebuilding the cluster](#rebuilding-the-cluster) |
+| `registry.tf` | The link to the local image registry | [Before the first apply](#before-the-first-apply) |
+| `flux.tf`, `flux/install.yaml` | The sync agent, [Flux](https://fluxcd.io/) | [Upgrading the sync agent](#upgrading-the-sync-agent) |
+| `source-secrets.tf` | The sync agent's deploy key and the live tag's public signing key | [After an apply](#after-an-apply) |
+| `sync.tf`, `flux/sync/` | What the sync agent follows, and the sync item that applies the web app | [Check the infrastructure](#check-the-infrastructure) |
+| `access.tf`, `access/` | The pipelines' own login and their key file | [Check the infrastructure](#check-the-infrastructure) |
+| `scripts/` | `pipeline.sh`, `script-tests.sh` and `commit-message.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
+| `scripts/tests/` | The script tests, their mock tools, and bats as git submodules | [Script tests](#script-tests), [TESTS.md](TESTS.md) |
+| `.githooks/` | The hooks that start the pipeline on a test branch and check commit messages | [Git hooks](#git-hooks) |
+| `cliff.toml`, `CHANGELOG.md` | The changelog and how it is built | [Changelog](#changelog) |
 
-The kind provider can't change a running cluster, so a change to the cluster's settings, such as a port, replaces it. Everything inside it starts over, the registry link is made again, the sync agent is installed again and brings back what runs on it, and the pipelines' key file is written again. The registry and its images are outside the cluster, so they stay.
+## Checks
+
+From the passing `pipeline.sh` run whose changelog section is `2026-12-17 (3dfcb1d)`, in the order the stages run:
+
+```
+PASSED: Branch check (0s)
+Total tests: 12 passed, 0 failed.
+PASSED: Stage 1: quick checks (11s)
+No changes. Your infrastructure matches the configuration.
+PASSED: Stage 2: plan (2s)
+PASSED: Move main (0s)
+Pipeline passed (13s).
+```
+
+The total is the script tests' line, from stage 1, and "No changes" is the plan's summary line, from stage 2 (see [Pipeline](#pipeline)). A changelog section is named by the run's date and the tested commit, as this repo has no versions (see [Changelog](#changelog)).
 
 ## Getting started
 
 Needs [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or any newer 1.x. An older or a 2.x Terraform stops at its first command, with a message naming the versions this repo accepts.
 
-Also needs [terraform-docs](https://terraform-docs.io/user-guide/installation/) 0.25.x on the PATH, as the git hooks and the pipeline call it by name. It writes the Settings section's tables from `variables.tf` and `outputs.tf`. Any other version stops with a message naming the versions this repo accepts, as set in `.terraform-docs.yml`. With the git hooks on (see below), each commit off `main` writes the tables again and adds `README.md` to that commit, so they follow the code without a step by hand. As that adds the whole file, a commit stops while `README.md` has changes that aren't staged. The pipeline stops when they are out of date, such as after a commit made with the hooks skipped; run `terraform-docs .` to write them by hand.
+Also needs [terraform-docs](https://terraform-docs.io/user-guide/installation/) 0.25.x on the PATH, as the git hooks and the pipeline call it by name to write the [Settings](#settings) tables; `.terraform-docs.yml` sets the versions it accepts. With the hooks on, each commit off `main` writes the tables and adds `README.md` to that commit, so a commit stops while `README.md` has changes that aren't staged. The pipeline stops when the tables are out of date, such as after a commit made with the hooks skipped; run `terraform-docs .` to write them by hand.
 
 After cloning:
 
 1. Fetch the script test tools: `git submodule update --init`
-2. Turn on the git hooks, and make a merge on `main` always a merge commit, which they refuse: `git config core.hooksPath .githooks` and `git config branch.main.mergeoptions --no-ff`
-3. Set the state file's path (see State): `git config pipeline.stateFile <state-file>`
-4. Write the settings file (see Settings), and set its path: `git config pipeline.varFile <settings-file>`
+2. Turn on the [git hooks](#git-hooks), and make a merge on `main` always a merge commit, which they refuse: `git config core.hooksPath .githooks` and `git config branch.main.mergeoptions --no-ff`
+3. Set the state file's path (see [State](#state)): `git config pipeline.stateFile <state-file>`
+4. Write the settings file (see [Settings](#settings)), and set its path: `git config pipeline.varFile <settings-file>`
 
-Changes are made on `dev`, where a commit starts nothing. When a change is ready, put it on a `test/<name>` branch, such as `test/registry-port`: a commit, merge or rebase there starts the pipeline in that terminal, and waits for it. Making a branch alone starts nothing, so make the test branch from `main`, then merge `dev` into it: that merge starts the run. A run that passes commits its changelog section and moves `main` forward to that commit, right after the tested one, deletes the test branch and leaves the folder on `main`. A failed run keeps its branch, to look into. A commit or merge on `main` is refused, because `main` only moves when a run passes. Other ways of moving `main` by hand, such as `git reset` or `git branch -f`, are not blocked, so only the pipeline should move `main`. See Pipeline.
+Changes are made on `dev`, where a commit starts nothing. When a change is ready, make a `test/<name>` branch from `main`, such as `test/registry-port`, then merge `dev` into it: that merge starts the [pipeline](#pipeline) in that terminal, as making a branch alone starts nothing. A failed run keeps its branch, to look into. Only the pipeline should move `main`: a commit or merge there is refused, but `git reset` or `git branch -f` on `main` are not blocked.
 
 ## Before the first apply
 
@@ -70,7 +112,7 @@ Reference: https://hub.docker.com/_/registry
 > **Side note: moving from a setup made by hand.** Earlier, the cluster, the sync agent and its secrets were set up by hand, from the `calendar-notes-gitops` README. To move such a machine to Terraform:
 >
 > 1. Delete the old cluster first, because kind refuses a name already in use: `kind delete cluster --name <cluster-name>`. Everything inside it is lost, and the apply brings back what runs on it.
-> 2. After the first apply, also remove the old deploy key on GitHub (see After an apply), since the sync agent now uses the one Terraform made.
+> 2. After the first apply, also remove the old deploy key on GitHub (see [After an apply](#add-the-deploy-key-on-github)), since the sync agent now uses the one Terraform made.
 > 3. If the registry was created without `REGISTRY_STORAGE_DELETE_ENABLED=true`, recreate it with the setting, keeping its images: rename the old container, start the new one on the old one's storage, then remove the old one.
 >
 >    ```sh
@@ -133,7 +175,7 @@ terraform apply -var-file="<trial-dir>/trial.tfvars"
 terraform destroy -var-file="<trial-dir>/trial.tfvars"
 ```
 
-The trial makes its own deploy key, so its sync agent can't read `calendar-notes-gitops` until that key's public half is added on GitHub too (see After an apply). Remove it there after the destroy. The trial shares the registry with the real cluster, and its destroy leaves the registry as it is. Run `terraform init -reconfigure` with the real state's path afterwards, so the next command works on the real infrastructure again.
+The trial makes its own deploy key, so its sync agent can't read `calendar-notes-gitops` until that key's public half is added on GitHub too (see [After an apply](#after-an-apply)). Remove it there after the destroy. The trial shares the registry with the real cluster, and its destroy leaves the registry as it is. Run `terraform init -reconfigure` with the real state's path afterwards, so the next command works on the real infrastructure again.
 
 ## Applying
 
@@ -208,7 +250,7 @@ terraform destroy -target=kind_cluster.this -var-file="<settings-file>"
 terraform apply -var-file="<settings-file>"
 ```
 
-The first command removes the cluster and everything Terraform put on it, and Terraform warns that it was told to act on part of the infrastructure only. The deploy key doesn't depend on the cluster, so it stays in the state and on GitHub, and the rebuild needs no GitHub step. The second command builds the cluster again from the settings file, and everything on it.
+Terraform warns that the destroy acts on part of the infrastructure only, which is expected here. The deploy key doesn't depend on the cluster, so it stays, and the rebuild needs no GitHub step.
 
 What a rebuild keeps and loses:
 
@@ -217,7 +259,7 @@ What a rebuild keeps and loses:
 - **Changed:** the cluster's admin login in `kubeconfig_path`, and the pipelines' key file, which the apply writes again.
 - **While it runs:** the real app is down. A fresh cluster downloads every image at once, so the first start can take about ten minutes.
 
-Then check the infrastructure as in After an apply, and install the observability stack again.
+Then check the infrastructure as in [After an apply](#check-the-infrastructure), and install the observability stack again.
 
 ## Rebuilding everything
 
@@ -237,14 +279,14 @@ Rebuilding everything is a cluster rebuild that also makes a new deploy key, suc
    terraform apply -var-file="<settings-file>"
    ```
 
-4. Add the new deploy key on GitHub, as in After an apply.
+4. Add the new deploy key on GitHub, as in [After an apply](#add-the-deploy-key-on-github).
 5. Make the sync agent read the repo now, rather than at its next retry:
 
    ```sh
    flux reconcile source git calendar-notes-gitops
    ```
 
-6. Check the infrastructure as in After an apply, and install the observability stack again. A fresh cluster can take about ten minutes to start.
+6. Check the infrastructure as in [After an apply](#check-the-infrastructure), and install the observability stack again. A fresh cluster can take about ten minutes to start.
 
 If the state is lost, there is nothing to destroy. Delete the cluster with `kind delete cluster --name <cluster-name>`, because kind refuses a name already in use, then follow steps 2 to 6.
 
@@ -252,13 +294,13 @@ If the state is lost, there is nothing to destroy. Delete the cluster with `kind
 
 Terraform's state is its record of what it built. It holds the infrastructure's secrets in plain text: the sync agent's deploy key, the pipelines' login and the cluster's admin login. Terraform hides them only on screen, so the state is kept on this machine, outside the repo folder, in a folder only its owner can open (`chmod 700 <state-dir>`). Terraform creates the state and its backup with the usual file permissions, so it is the folder that keeps them private, including backups made later.
 
-The repo's backend is a local one with no path. The path is given at init, with `-backend-config="path=<state-file>"`. The pipeline takes it from `TF_STATE`, and the settings file from `TF_VARS`. The git hooks fill both in from `git config pipeline.stateFile` and `git config pipeline.varFile` when they are not already set, and the pipeline stops with a message when either is missing.
+The repo's backend is a local one with no path, so each init is given one: `-backend-config="path=<state-file>"`. The pipeline takes the state file from `TF_STATE` and the settings file from `TF_VARS`, which the [git hooks](#git-hooks) fill in, and stops with a message when either is missing.
 
 As a second guard, `.gitignore` leaves out state files and their backups, Terraform's working folder, `.tfvars` files and saved plans. Terraform's lock file, `.terraform.lock.hcl`, is committed, so every run uses the same provider versions.
 
 ## Pipeline
 
-`./scripts/pipeline.sh` runs the stages below, fastest first, and a failing stage stops the run. It never applies. It runs only on a `test/<name>` branch, and the git hooks start it there (see Getting started).
+`./scripts/pipeline.sh` runs the stages below, fastest first, and a failing stage stops the run. It never applies. It runs only on a `test/<name>` branch, and the git hooks start it there (see [Git hooks](#git-hooks)). Each stage's steps are in the script's own header.
 
 ```mermaid
 flowchart TD
@@ -275,10 +317,16 @@ flowchart TD
 
 | Stage | What runs | What stops the run |
 |---|---|---|
-| Branch check | Checks that the run is on a test branch, that every file is committed, that `main` has not moved since the branch began, and that every commit on the branch has a typed message (see Commit messages) | A commit message without a type; Any other branch, such as `dev`; an uncommitted or untracked file; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
-| 1. Quick checks | The script tests, checks that the state file's and the settings file's paths are set, `terraform fmt -check -recursive -diff`, `terraform-docs --output-check .`, `terraform init` with the state file's path, then `terraform validate` | A failing script test or missing bats submodules, no state file or settings file path, a badly formatted file, settings tables that don't match the code or an unsupported terraform-docs version, an unsupported Terraform version, or invalid Terraform code |
+| Branch check | Checks the branch, that every file is committed, that `main` has not moved since the branch began, and the commit messages (see [Commit messages](#commit-messages)) | Any other branch, such as `dev`; an uncommitted or untracked file; a commit message without a type; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
+| 1. Quick checks | The script tests, the state file and settings file paths, then the format, settings tables, init and validate checks | A failing script test or missing bats submodules, a missing path, a badly formatted file, settings tables that don't match the code, an unsupported Terraform or terraform-docs version, or invalid Terraform code |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
-| Move main | Adds the run's changelog section and commits it (see Changelog), then moves `main` forward to that commit, which only ever fast-forwards it, switches the folder to `main`, and deletes the test branch | `main` can't be fast-forwarded |
+| Move main | Commits the run's changelog section (see [Changelog](#changelog)), fast-forwards `main` to it, switches the folder to `main` and deletes the test branch | `main` can't be fast-forwarded |
+
+### Git hooks
+
+The git hooks in `.githooks/` start the pipeline on their own whenever a test branch changes: `post-commit` after a commit, `post-merge` after a merge (fast-forward or not) and `post-rewrite` after a rebase each call `start-pipeline`, which waits for the run and shows its output. A change on any other branch starts nothing. `pre-commit` and `pre-merge-commit` refuse a commit on `main`, including a merge commit, because `main` only moves when a run passes. On every other branch, `pre-commit` also writes the settings tables and adds `README.md` to the commit (see [Getting started](#getting-started)). `commit-msg` refuses a message without a type (see [Commit messages](#commit-messages)).
+
+A run started by a hook takes `TF_STATE`, `TF_VARS` and `CLIFF` from this copy's own git config, `pipeline.stateFile`, `pipeline.varFile` and `pipeline.gitCliff`, when they are not already set (see [Getting started](#getting-started) and [Changelog](#changelog)). They stay in `.git/config`, which is never committed. To check that the hooks are on, `git config --get core.hooksPath` should print `.githooks`.
 
 ### Script tests
 
@@ -304,11 +352,9 @@ git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
 
 #### Layout and behavioral tests
 
-All scripts live in `scripts/`: the pipeline and the script test runner, with the tests, their helpers and mock tools in `scripts/tests/`. The git hooks stay in `.githooks/`: `pre-commit` and `pre-merge-commit` refuse a commit on `main`, `pre-commit` also writes the Settings section's tables and adds `README.md` to every other commit, and `post-commit`, `post-merge` and `post-rewrite` start the pipeline through `start-pipeline`, on a test branch only.
+The tests live in `scripts/tests/`, with their helpers and mock tools. `./scripts/script-tests.sh` runs them, with no real Terraform: `pipeline-run.bats` runs the whole pipeline, and `pre-commit.bats` the `pre-commit` hook. What each test checks is in its name. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
 
-`./scripts/script-tests.sh` tests `pipeline.sh` itself, with no real Terraform. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
-
-The behavioral tests run in a throwaway git repo. `scripts/tests/pipeline-run.bats` runs the whole pipeline there: the paths given to Terraform, that it never applies, that a pass moves `main` forward and deletes the test branch, that a failed plan leaves `main` and the branch alone, and the branch check's refusals. A mock `terraform` in `scripts/tests/fakes/` comes first on each test's own `PATH`, records each call and passes, or fails its plan when a test asks it to, and the throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
+The tests run in a throwaway git repo, with a mock `terraform` from `scripts/tests/fakes/` first on each test's own `PATH`. The throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
 
 The tests follow [TESTS.md](TESTS.md), and the scripts follow [SCRIPTS.md](SCRIPTS.md).
 
@@ -328,10 +374,10 @@ Every commit message follows [Conventional Commits](https://www.conventionalcomm
 
 ### Changelog
 
-`CHANGELOG.md` gets a section for each passed run, named by its date and the tested commit, such as `2026-12-06 (abc1234)`, newest first. The pipeline writes it as its last step before `main` moves: [git-cliff](https://git-cliff.org/) builds it from the commit messages since the last changelog commit, grouped under the headings above, as `cliff.toml` sets out. The pipeline commits it as `docs: changelog for <name>` with the hooks off, so it starts no run, and `main` then moves forward to that commit, right after the tested one. A failed run adds no section.
+`CHANGELOG.md` gets a section for each passed run, named by its date and the tested commit, such as `2026-12-06 (abc1234)`, newest first, as this repo has no versions. [git-cliff](https://git-cliff.org/) builds it from the commit messages since the last changelog commit, grouped under the headings above, as `cliff.toml` sets out. The pipeline commits it with the hooks off, so it starts no run, and `main` moves forward to that commit. A failed run adds no section.
 
 The pipeline needs git-cliff 2.14 or later. Download it from its [releases page](https://github.com/orhun/git-cliff/releases) and point this copy at it once; the setting stays in `.git/config`, which is never committed:
 ```sh
 git config pipeline.gitCliff <tools-dir>/git-cliff
 ```
-A run started by a hook takes `CLIFF` from that setting when it is not already set. Without either, the pipeline uses the git-cliff on the PATH.
+A run started by a hook takes `CLIFF` from that setting (see [Git hooks](#git-hooks)). Without either, the pipeline uses the git-cliff on the PATH.
