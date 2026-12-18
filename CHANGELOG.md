@@ -2,6 +2,12 @@
 
 Each release's changes, newest first. The pipeline adds a section for each release, built from the commit messages (see README.md, Commit messages).
 
+## 2026-12-18 (51c8e35)
+
+### Other
+
+- Ignore .DS_Store (chore)
+
 ## 2026-12-18 (09c586f)
 
 ### Other
