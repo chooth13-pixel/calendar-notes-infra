@@ -2,6 +2,12 @@
 
 Each release's changes, newest first. The pipeline adds a section for each release, built from the commit messages (see README.md, Commit messages).
 
+## 2026-12-21 (1d5ee4e)
+
+### Other
+
+- Link the docs repo by its new name and describe the app as date-only (docs)
+
 ## 2026-12-21 (73ccc59)
 
 ### Other
