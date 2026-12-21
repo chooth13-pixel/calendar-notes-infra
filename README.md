@@ -44,6 +44,7 @@ How this repo fits with the others is in [How the repos fit together](https://gi
   - [Script tests](#script-tests)
 - [Commit messages](#commit-messages)
   - [Changelog](#changelog)
+- [License](#license)
 
 ## Where it lives
 
@@ -357,3 +358,7 @@ The pipeline needs git-cliff 2.14 or later. Download it from its [releases page]
 git config pipeline.gitCliff <tools-dir>/git-cliff
 ```
 A run started by a hook takes `CLIFF` from that setting (see [Git hooks](#git-hooks)). Without either, the pipeline uses the git-cliff on the PATH.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
