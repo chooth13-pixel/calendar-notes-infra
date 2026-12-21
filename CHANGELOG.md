@@ -2,6 +2,12 @@
 
 Each release's changes, newest first. The pipeline adds a section for each release, built from the commit messages (see README.md, Commit messages).
 
+## 2026-12-21 (73ccc59)
+
+### Other
+
+- Lint and format the bash scripts (ci)
+
 ## 2026-12-18 (51c8e35)
 
 ### Other
