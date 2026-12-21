@@ -1,6 +1,6 @@
 #!/bin/sh
 # Refuses a commit on main, because main only moves when a run on a test branch passes (see README.md, Pipeline).
-# On any other branch, it writes the Settings section's tables in README.md from variables.tf and outputs.tf, and adds README.md to the commit, so the tables always match the code (see README.md, Settings).
+# On any other branch, it writes the Settings section's table in README.md from variables.tf, and adds README.md to the commit, so the table always matches the code (see README.md, Settings).
 if [ "$(git branch --show-current)" = main ]; then
   echo "Commits on main are refused. Put the change on a test/<name> branch." >&2
   exit 1

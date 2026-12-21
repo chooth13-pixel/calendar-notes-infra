@@ -21,16 +21,6 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "3.5.0"
     }
-    # Makes the sync agent's read-only deploy key.
-    tls = {
-      source  = "hashicorp/tls"
-      version = "4.4.2"
-    }
-    # Reads GitHub's published host keys, so the sync agent knows it is talking to GitHub.
-    http = {
-      source  = "hashicorp/http"
-      version = "3.6.3"
-    }
     # Writes the pipelines' key file.
     local = {
       source  = "hashicorp/local"

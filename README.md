@@ -10,7 +10,7 @@ flowchart TD
   apply --> cluster["kind cluster, with three addresses on 127.0.0.1"]
   apply --> registry["Registry link: the node fetches localhost:5001 images"]
   apply --> flux["Flux, the sync agent"]
-  apply --> secrets["Read-only deploy key and the live tag's signing key"]
+  apply --> secrets["The live tag's signing key"]
   apply --> access["Pipelines' login: the test stack only"]
   apply -. "kept outside the repo" .-> state[("State file")]
   secrets --> flux
@@ -18,11 +18,11 @@ flowchart TD
   flux --> app(["Flux runs the web app in the cluster"])
 ```
 
-- **One apply builds it all:** the cluster, the registry link, the sync agent, its secrets and the pipelines' login, from nothing or as a change, with the plan shown first.
+- **One apply builds it all:** the cluster, the registry link, the sync agent, its signing key and the pipelines' login, from nothing or as a change, with the plan shown first.
 - **A hand-over, not a deploy:** Terraform never applies the web app; the sync agent applies only a `live` tag signed by the release key.
 - **Least access for the pipelines:** their login can only create and wipe the test stack.
 - **Checked before `main` moves:** every change runs the script tests, format, docs and validate checks and a plan on a test branch; an apply runs by hand, from `main` only.
-- **Secrets stay out of the repo:** the state, which holds the keys in plain text, and the settings file live outside it, in a private folder.
+- **Secrets stay out of the repo:** the state, which holds the logins in plain text, and the settings file live outside it, in a private folder.
 
 How this repo fits with the others is in [How the repos fit together](https://github.com/chooth13-pixel/calendar-notes/blob/main/explanation/architecture.md). What phase 1 taught, across all the repos, is on the [lessons page](https://github.com/chooth13-pixel/calendar-notes/blob/main/explanation/lessons/01-offline.md).
 
@@ -52,11 +52,11 @@ Terraform reads every `.tf` file in the folder as one setup, split by topic afte
 | Folder or file | What it holds | Details |
 |---|---|---|
 | `versions.tf`, `providers.tf` | Terraform's and the providers' pinned versions, the state's backend, and how the providers reach the new cluster | [State](#state) |
-| `variables.tf`, `outputs.tf`, `.terraform-docs.yml` | The settings, the deploy key output, and how their tables are written | [Settings](#settings) |
+| `variables.tf`, `.terraform-docs.yml` | The settings, and how their table is written | [Settings](#settings) |
 | `cluster.tf` | The [kind](https://kind.sigs.k8s.io/) cluster | [Rebuilding the cluster](#rebuilding-the-cluster) |
 | `registry.tf` | The link to the local image registry | [Before the first apply](#before-the-first-apply) |
 | `flux.tf`, `flux/install.yaml` | The sync agent, [Flux](https://fluxcd.io/) | [Upgrading the sync agent](#upgrading-the-sync-agent) |
-| `source-secrets.tf` | The sync agent's deploy key and the live tag's public signing key | [After an apply](#after-an-apply) |
+| `source-secrets.tf` | The live tag's public signing key | [After an apply](#after-an-apply) |
 | `sync.tf`, `flux/sync/` | What the sync agent follows, and the sync item that applies the web app | [Check the infrastructure](#check-the-infrastructure) |
 | `access.tf`, `access/` | The pipelines' own login and their key file | [Check the infrastructure](#check-the-infrastructure) |
 | `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh` and `shell-checks.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
@@ -114,7 +114,7 @@ Reference: https://hub.docker.com/_/registry
 > **Side note: moving from a setup made by hand.** Earlier, the cluster, the sync agent and its secrets were set up by hand, from the `calendar-notes-gitops` README. To move such a machine to Terraform:
 >
 > 1. Delete the old cluster first, because kind refuses a name already in use: `kind delete cluster --name <cluster-name>`. Everything inside it is lost, and the apply brings back what runs on it.
-> 2. After the first apply, also remove the old deploy key on GitHub (see [After an apply](#add-the-deploy-key-on-github)), since the sync agent now uses the one Terraform made.
+> 2. If the `calendar-notes-gitops` repo has an old deploy key on GitHub, in its Settings, then Deploy keys, remove it after the first apply, since the sync agent now reads the public repo with no key.
 > 3. If the registry was created without `REGISTRY_STORAGE_DELETE_ENABLED=true`, recreate it with the setting, keeping its images: rename the old container, start the new one on the old one's storage, then remove the old one.
 >
 >    ```sh
@@ -140,12 +140,6 @@ The settings are in `variables.tf`. Where there is a default, it is the real inf
 | kubeconfig\_path | File where kind merges the cluster's login, next to any other clusters' logins in it. A path starting with `~` works. | `"~/.kube/config"` |
 | pipeline\_kubeconfig\_path | Path where the pipelines' key file is written, outside the repos. A path starting with `~` works. It can only create and wipe the test stack. | n/a |
 | signing\_key\_pub\_path | Path to the public half of the key that signs the live tag. A path starting with `~` works. The sync agent applies only a live tag signed by it. | n/a |
-
-### Outputs
-
-| Name | Description |
-| ---- | ----------- |
-| deploy\_key\_public | The deploy key's public half. Add it on GitHub, in the calendar-notes-gitops repo's Settings, then Deploy keys, with write access off. Until then the sync agent can't read the repo. |
 <!-- END_TF_DOCS -->
 
 The real settings file, such as `<settings-file>`:
@@ -177,7 +171,7 @@ terraform apply -var-file="<trial-dir>/trial.tfvars"
 terraform destroy -var-file="<trial-dir>/trial.tfvars"
 ```
 
-The trial makes its own deploy key, so its sync agent can't read `calendar-notes-gitops` until that key's public half is added on GitHub too (see [After an apply](#after-an-apply)). Remove it there after the destroy. The trial shares the registry with the real cluster, and its destroy leaves the registry as it is. Run `terraform init -reconfigure` with the real state's path afterwards, so the next command works on the real infrastructure again.
+The trial shares the registry with the real cluster, and its destroy leaves the registry as it is. Run `terraform init -reconfigure` with the real state's path afterwards, so the next command works on the real infrastructure again.
 
 ## Applying
 
@@ -191,18 +185,6 @@ terraform apply -var-file="<settings-file>"
 The plan it shows first is the same one the pipeline shows. Type `yes` only once it shows what you expect.
 
 ## After an apply
-
-### Add the deploy key on GitHub
-
-The first apply makes a new deploy key. Until its public half is on GitHub, the sync agent can't read `calendar-notes-gitops`, and keeps trying every minute. Show it:
-
-```sh
-terraform output -raw deploy_key_public
-```
-
-On GitHub, in the `calendar-notes-gitops` repo's Settings, then Deploy keys, add it with write access off. GitHub may ask you to confirm your identity first, and the key is saved only after that.
-
-A later apply, or a rebuild, keeps the same key as long as the state is kept, so this step is needed only once. A lost state makes a new key, and this step again.
 
 ### Check the infrastructure
 
@@ -252,11 +234,11 @@ terraform destroy -target=kind_cluster.this -var-file="<settings-file>"
 terraform apply -var-file="<settings-file>"
 ```
 
-Terraform warns that the destroy acts on part of the infrastructure only, which is expected here. The deploy key doesn't depend on the cluster, so it stays, and the rebuild needs no GitHub step.
+Terraform warns that the destroy acts on part of the infrastructure only, which is expected here.
 
 What a rebuild keeps and loses:
 
-- **Kept:** the image registry and its images, the deploy key, `calendar-notes-gitops` and its promoted release set, so the sync agent brings back the web app that ran before. The web app's saved events live in the browser, not the cluster, so they stay too, as long as the real app's port doesn't change.
+- **Kept:** the image registry and its images, `calendar-notes-gitops` and its promoted release set, so the sync agent brings back the web app that ran before. The web app's saved events live in the browser, not the cluster, so they stay too, as long as the real app's port doesn't change.
 - **Lost:** the observability stack, with the numbers, logs and scan findings it had kept. Install it again with a `calendar-notes-platform` pipeline run (see its README); its data starts again from empty.
 - **Changed:** the cluster's admin login in `kubeconfig_path`, and the pipelines' key file, which the apply writes again.
 - **While it runs:** the real app is down. A fresh cluster downloads every image at once, so the first start can take about ten minutes.
@@ -265,7 +247,7 @@ Then check the infrastructure as in [After an apply](#check-the-infrastructure),
 
 ## Rebuilding everything
 
-Rebuilding everything is a cluster rebuild that also makes a new deploy key, such as when the old key may have leaked. It needs the GitHub step again.
+Rebuilding everything removes everything Terraform built, then builds it again from nothing.
 
 1. Remove everything Terraform built:
 
@@ -273,28 +255,20 @@ Rebuilding everything is a cluster rebuild that also makes a new deploy key, suc
    terraform destroy -var-file="<settings-file>"
    ```
 
-   This removes the cluster and everything on it, the pipelines' key file, the cluster's entries in `kubeconfig_path`, and the deploy key. The image registry and its images stay. So does the state file, now empty, so no new init is needed.
-2. On GitHub, delete the old deploy key, whose private half is now gone.
-3. Build everything again:
+   This removes the cluster and everything on it, the pipelines' key file and the cluster's entries in `kubeconfig_path`. The image registry and its images stay. So does the state file, now empty, so no new init is needed.
+2. Build everything again:
 
    ```sh
    terraform apply -var-file="<settings-file>"
    ```
 
-4. Add the new deploy key on GitHub, as in [After an apply](#add-the-deploy-key-on-github).
-5. Make the sync agent read the repo now, rather than at its next retry:
+3. Check the infrastructure as in [After an apply](#check-the-infrastructure), and install the observability stack again. A fresh cluster can take about ten minutes to start.
 
-   ```sh
-   flux reconcile source git calendar-notes-gitops
-   ```
-
-6. Check the infrastructure as in [After an apply](#check-the-infrastructure), and install the observability stack again. A fresh cluster can take about ten minutes to start.
-
-If the state is lost, there is nothing to destroy. Delete the cluster with `kind delete cluster --name <cluster-name>`, because kind refuses a name already in use, then follow steps 2 to 6.
+If the state is lost, there is nothing to destroy. Delete the cluster with `kind delete cluster --name <cluster-name>`, because kind refuses a name already in use, then follow steps 2 and 3.
 
 ## State
 
-Terraform's state is its record of what it built. It holds the infrastructure's secrets in plain text: the sync agent's deploy key, the pipelines' login and the cluster's admin login. Terraform hides them only on screen, so the state is kept on this machine, outside the repo folder, in a folder only its owner can open (`chmod 700 <state-dir>`). Terraform creates the state and its backup with the usual file permissions, so it is the folder that keeps them private, including backups made later.
+Terraform's state is its record of what it built. It holds the infrastructure's secrets in plain text: the pipelines' login and the cluster's admin login. Terraform hides them only on screen, so the state is kept on this machine, outside the repo folder, in a folder only its owner can open (`chmod 700 <state-dir>`). Terraform creates the state and its backup with the usual file permissions, so it is the folder that keeps them private, including backups made later.
 
 The repo's backend is a local one with no path, so each init is given one: `-backend-config="path=<state-file>"`. The pipeline takes the state file from `TF_STATE` and the settings file from `TF_VARS`, which the [git hooks](#git-hooks) fill in, and stops with a message when either is missing.
 

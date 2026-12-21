@@ -5,13 +5,10 @@ metadata:
   name: calendar-notes-gitops
   namespace: flux-system
 spec:
-  interval: 1m
-  url: ssh://git@github.com/chooth13-pixel/calendar-notes-gitops
+  interval: 24h
+  url: https://github.com/chooth13-pixel/calendar-notes-gitops
   ref:
     tag: live
-  # A read-only deploy key.
-  secretRef:
-    name: calendar-notes-gitops-deploy-key
   verify:
     mode: Tag
     # Holds the trusted signing key, under a key ending .sshpub.
