@@ -59,7 +59,7 @@ Terraform reads every `.tf` file in the folder as one setup, split by topic afte
 | `source-secrets.tf` | The sync agent's deploy key and the live tag's public signing key | [After an apply](#after-an-apply) |
 | `sync.tf`, `flux/sync/` | What the sync agent follows, and the sync item that applies the web app | [Check the infrastructure](#check-the-infrastructure) |
 | `access.tf`, `access/` | The pipelines' own login and their key file | [Check the infrastructure](#check-the-infrastructure) |
-| `scripts/` | `pipeline.sh`, `script-tests.sh` and `commit-message.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
+| `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh` and `shell-checks.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
 | `scripts/tests/` | The script tests, their mock tools, and bats as git submodules | [Script tests](#script-tests), [TESTS.md](TESTS.md) |
 | `.githooks/` | The hooks that start the pipeline on a test branch and check commit messages | [Git hooks](#git-hooks) |
 | `cliff.toml`, `CHANGELOG.md` | The changelog and how it is built | [Changelog](#changelog) |
@@ -85,6 +85,8 @@ The total is the script tests' line, from stage 1, and "No changes" is the plan'
 Needs [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or any newer 1.x. An older or a 2.x Terraform stops at its first command, with a message naming the versions this repo accepts.
 
 Also needs [terraform-docs](https://terraform-docs.io/user-guide/installation/) 0.25.x on the PATH, as the git hooks and the pipeline call it by name to write the [Settings](#settings) tables; `.terraform-docs.yml` sets the versions it accepts. With the hooks on, each commit off `main` writes the tables and adds `README.md` to that commit, so a commit stops while `README.md` has changes that aren't staged. The pipeline stops when the tables are out of date, such as after a commit made with the hooks skipped; run `terraform-docs .` to write them by hand.
+
+The pipeline also needs [ShellCheck](https://github.com/koalaman/shellcheck#installing) 0.12 and [shfmt](https://github.com/mvdan/sh#shfmt) 3.15 on the PATH, or named in `SHELLCHECK` and `SHFMT` (a run started by a hook takes them from `git config pipeline.shellcheck <tools-dir>/shellcheck` and `git config pipeline.shfmt <tools-dir>/shfmt` when they are not set), to lint the shell scripts and check their layout (see [SCRIPTS.md](SCRIPTS.md)).
 
 After cloning:
 
@@ -318,7 +320,7 @@ flowchart TD
 | Stage | What runs | What stops the run |
 |---|---|---|
 | Branch check | Checks the branch, that every file is committed, that `main` has not moved since the branch began, and the commit messages (see [Commit messages](#commit-messages)) | Any other branch, such as `dev`; an uncommitted or untracked file; a commit message without a type; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
-| 1. Quick checks | The script tests, the state file and settings file paths, then the format, settings tables, init and validate checks | A failing script test or missing bats submodules, a missing path, a badly formatted file, settings tables that don't match the code, an unsupported Terraform or terraform-docs version, or invalid Terraform code |
+| 1. Quick checks | The shell checks, ShellCheck and shfmt (see [SCRIPTS.md](SCRIPTS.md)), the script tests, the state file and settings file paths, then the format, settings tables, init and validate checks | A failing script test or missing bats submodules, a missing path, a badly formatted file, settings tables that don't match the code, an unsupported Terraform or terraform-docs version, or invalid Terraform code; or a ShellCheck finding, a badly laid out script, or ShellCheck or shfmt not found |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
 | Move main | Commits the run's changelog section (see [Changelog](#changelog)), fast-forwards `main` to it, switches the folder to `main` and deletes the test branch | `main` can't be fast-forwarded |
 

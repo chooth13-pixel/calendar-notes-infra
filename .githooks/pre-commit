@@ -10,4 +10,4 @@ if ! git diff --quiet -- README.md; then
   echo "README.md has changes that aren't staged. Stage them with \"git add README.md\", or put them aside with \"git stash push README.md\", then commit again." >&2
   exit 1
 fi
-terraform-docs . >/dev/null && git add README.md
+terraform-docs . > /dev/null && git add README.md
