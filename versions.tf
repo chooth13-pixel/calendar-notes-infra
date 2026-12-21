@@ -10,7 +10,11 @@ terraform {
       source  = "tehcyx/kind"
       version = "0.13.0"
     }
-    # Applies the sync agent's install file, its source, its sync items and the pipelines' access, as plain Kubernetes files.
+    # Applies these as plain Kubernetes files:
+    # - the sync agent's install file
+    # - its source
+    # - its sync items
+    # - the pipelines' access
     kubectl = {
       source  = "alekc/kubectl"
       version = "2.1.3"

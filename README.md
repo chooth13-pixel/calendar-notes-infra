@@ -2,7 +2,14 @@
 
 Part of Calendar Notes, with its docs in [`calendar-notes`](https://github.com/chooth13-pixel/calendar-notes) and its sibling repos [`calendar-notes-web`](https://github.com/chooth13-pixel/calendar-notes-web), [`calendar-notes-gitops`](https://github.com/chooth13-pixel/calendar-notes-gitops) and [`calendar-notes-platform`](https://github.com/chooth13-pixel/calendar-notes-platform).
 
-Calendar Notes is a date-only calendar web app: each event is a note on a day, with no times. It keeps its events in the browser and opens even when the server is off. This repo builds the ground it runs on, as Terraform code: a local kind cluster, its link to the image registry, the Flux sync agent and what it follows, and the pipelines' own narrow login. Terraform hands over at that point: from then on the sync agent alone runs the web app, from a signed tag in `calendar-notes-gitops`, so the app changes only when that tag moves. The observability stack beside it comes from `calendar-notes-platform`'s own pipeline.
+Calendar Notes is a date-only calendar web app: each event is a note on a day, with no times. It keeps its events in the browser and opens even when the server is off. This repo builds the ground it runs on, as Terraform code:
+
+- a local kind cluster
+- its link to the image registry
+- the Flux sync agent and what it follows
+- the pipelines' own narrow login
+
+Terraform hands over at that point: from then on the sync agent alone runs the web app, from a signed tag in `calendar-notes-gitops`, so the app changes only when that tag moves. The observability stack beside it comes from `calendar-notes-platform`'s own pipeline.
 
 ```mermaid
 flowchart TD
@@ -61,7 +68,7 @@ Terraform reads every `.tf` file in the folder as one setup, split by topic afte
 | `sync.tf`, `flux/sync/` | What the sync agent follows, and the sync item that applies the web app | [Check the infrastructure](#check-the-infrastructure) |
 | `access.tf`, `access/` | The pipelines' own login and their key file | [Check the infrastructure](#check-the-infrastructure) |
 | `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh`, `shell-checks.sh` and `secret-scan.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
-| `scripts/tests/` | The script tests, their mock tools, and bats as git submodules | [Script tests](#script-tests), [TESTS.md](TESTS.md) |
+| `scripts/tests/` | The script tests (`*.bats`), their shared setup (`helpers.bash`), the mock tools (`fakes/`), and bats with its helpers as pinned git submodules (`bats/` and `test_helper/`) | [Script tests](#script-tests), [TESTS.md](TESTS.md) |
 | `.githooks/` | The hooks that start the pipeline on a test branch and check commit messages | [Git hooks](#git-hooks) |
 | `cliff.toml`, `CHANGELOG.md` | The changelog and how it is built | [Changelog](#changelog) |
 
@@ -271,9 +278,21 @@ If the state is lost, there is nothing to destroy. Delete the cluster with `kind
 
 Terraform's state is its record of what it built. It holds the infrastructure's secrets in plain text: the pipelines' login and the cluster's admin login. Terraform hides them only on screen, so the state is kept on this machine, outside the repo folder, in a folder only its owner can open (`chmod 700 <state-dir>`). Terraform creates the state and its backup with the usual file permissions, so it is the folder that keeps them private, including backups made later.
 
-The repo's backend is a local one with no path, so each init is given one: `-backend-config="path=<state-file>"`. The pipeline takes the state file from `TF_STATE` and the settings file from `TF_VARS`, which the [git hooks](#git-hooks) fill in, and stops with a message when either is missing.
+The repo's backend is a local one with no path, so each init is given one: `-backend-config="path=<state-file>"`. The pipeline takes these, which the [git hooks](#git-hooks) fill in:
 
-As a second guard, `.gitignore` leaves out state files and their backups, Terraform's working folder, `.tfvars` files and saved plans. Terraform's lock file, `.terraform.lock.hcl`, is committed, so every run uses the same provider versions.
+- the state file, from `TF_STATE`
+- the settings file, from `TF_VARS`
+
+It stops with a message when either is missing.
+
+As a second guard, `.gitignore` leaves out:
+
+- state files and their backups
+- Terraform's working folder
+- `.tfvars` files
+- saved plans
+
+Terraform's lock file, `.terraform.lock.hcl`, is committed, so every run uses the same provider versions.
 
 ## Pipeline
 
@@ -299,15 +318,41 @@ flowchart TD
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
 | Move main | Commits the run's changelog section (see [Changelog](#changelog)), fast-forwards `main` to it, switches the folder to `main` and deletes the test branch | `main` can't be fast-forwarded |
 
+ShellCheck, shfmt and gitleaks not on the PATH are named in these settings (see [Getting started](#getting-started)):
+
+- ShellCheck, in `SHELLCHECK`
+- shfmt, in `SHFMT`
+- gitleaks, in `GITLEAKS`
+
 ### Git hooks
 
-The git hooks in `.githooks/` start the pipeline on their own whenever a test branch changes: `post-commit` after a commit, `post-merge` after a merge (fast-forward or not) and `post-rewrite` after a rebase each call `start-pipeline`, which waits for the run and shows its output. A change on any other branch starts nothing. `pre-commit` and `pre-merge-commit` refuse a commit on `main`, including a merge commit, because `main` only moves when a run passes. On every other branch, `pre-commit` also writes the settings tables and adds `README.md` to the commit (see [Getting started](#getting-started)). `commit-msg` refuses a message without a type (see [Commit messages](#commit-messages)).
+The git hooks in `.githooks/` start the pipeline on their own whenever a test branch changes. Each of these calls `start-pipeline`, which waits for the run and shows its output:
 
-A run started by a hook takes `TF_STATE`, `TF_VARS`, `CLIFF` and `GITLEAKS` from this copy's own git config, `pipeline.stateFile`, `pipeline.varFile`, `pipeline.gitCliff` and `pipeline.gitleaks`, when they are not already set (see [Getting started](#getting-started) and [Changelog](#changelog)). They stay in `.git/config`, which is never committed. To check that the hooks are on, `git config --get core.hooksPath` should print `.githooks`.
+- `post-commit`, after a commit
+- `post-merge`, after a merge (fast-forward or not)
+- `post-rewrite`, after a rebase
+
+A change on any other branch starts nothing. `pre-commit` and `pre-merge-commit` refuse a commit on `main`, including a merge commit, because `main` only moves when a run passes. On every other branch, `pre-commit` also writes the settings tables and adds `README.md` to the commit (see [Getting started](#getting-started)). `commit-msg` refuses a message without a type (see [Commit messages](#commit-messages)).
+
+A run started by a hook takes these settings from this copy's own git config, when they are not already set (see [Getting started](#getting-started) and [Changelog](#changelog)):
+
+- `TF_STATE`, from `pipeline.stateFile`
+- `TF_VARS`, from `pipeline.varFile`
+- `CLIFF`, from `pipeline.gitCliff`
+- `SHELLCHECK`, from `pipeline.shellcheck`
+- `SHFMT`, from `pipeline.shfmt`
+- `GITLEAKS`, from `pipeline.gitleaks`
+
+They stay in `.git/config`, which is never committed. To check that the hooks are on, `git config --get core.hooksPath` should print `.githooks`.
 
 ### Script tests
 
-The script tests use [bats](https://github.com/bats-core/bats-core), a test runner for bash scripts, with its `bats-support` and `bats-assert` helpers. All three are git submodules, copies of their own git repos kept inside this one: bats in `scripts/tests/bats/`, and the helpers in `scripts/tests/test_helper/`. Each is pinned to a release tag. Fetch them after cloning with `git submodule update --init`. To move to a newer one, check out its new tag in the submodule and commit the change.
+The script tests use [bats](https://github.com/bats-core/bats-core), a test runner for bash scripts, with its `bats-support` and `bats-assert` helpers. All three are git submodules, copies of their own git repos kept inside this one:
+
+- bats in `scripts/tests/bats/`
+- the helpers in `scripts/tests/test_helper/`
+
+Each is pinned to a release tag. Fetch them after cloning with `git submodule update --init`. To move to a newer one, check out its new tag in the submodule and commit the change.
 
 #### Bats submodules installation
 
@@ -329,7 +374,12 @@ git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
 
 #### Layout and behavioral tests
 
-The tests live in `scripts/tests/`, with their helpers and mock tools. `./scripts/script-tests.sh` runs them, with no real Terraform: `pipeline-run.bats` runs the whole pipeline, and `pre-commit.bats` the `pre-commit` hook. What each test checks is in its name. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
+The tests live in `scripts/tests/`, with their helpers and mock tools. `./scripts/script-tests.sh` runs them, with no real Terraform:
+
+- `pipeline-run.bats` runs the whole pipeline
+- `pre-commit.bats` runs the `pre-commit` hook
+
+What each test checks is in its name. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
 
 The tests run in a throwaway git repo, with a mock `terraform` from `scripts/tests/fakes/` first on each test's own `PATH`. The throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
 

@@ -1,5 +1,10 @@
 #!/usr/bin/env bats
-# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform, a mock terraform-docs and a mock script-tests.sh. They check a run on a test branch, the shell checks and secret scan it runs, the branch check's refusals, and how main moves. The layout follows TESTS.md.
+# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform, a mock terraform-docs and a mock script-tests.sh. They check:
+# - a run on a test branch
+# - the shell checks and secret scan it runs
+# - the branch check's refusals
+# - how main moves
+# The layout follows TESTS.md.
 
 load helpers
 
@@ -91,7 +96,7 @@ setup() {
 # Feature: Main moves only after a pass
 
 # GIVEN a test branch
-# WHEN the pipeline passed
+# WHEN the pipeline runs
 # THEN main moves forward to the changelog commit after the tested commit
 # AND the test branch is deleted
 # AND the folder is on main
@@ -144,7 +149,7 @@ setup() {
 # THEN it fails before the plan
 # AND main stays where it was
 # AND the test branch is kept
-@test "given a test branch with out-of-date settings tables, when the pipeline runs, then it fails before the plan and main stays where it was and the test branch is kept" {
+@test "given a test branch and a README whose settings tables are out of date, when the pipeline runs, then it fails before the plan and main stays where it was and the test branch is kept" {
   # Arrange
   set_branch test/change
   set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"

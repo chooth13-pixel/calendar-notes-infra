@@ -1,4 +1,8 @@
-# The sync agent, Flux, at its pinned version. flux/install.yaml is Flux's own install file for that version, with the same four controllers as `flux install`: source, kustomize, helm and notification.
+# The sync agent, Flux, at its pinned version. flux/install.yaml is Flux's own install file for that version, with the same four controllers as `flux install`:
+# - source
+# - kustomize
+# - helm
+# - notification
 # To upgrade Flux, replace the file with the output of `flux install --version=<new version> --export` from the new flux tool, then apply.
 
 # Splits the install file into its separate Kubernetes documents.

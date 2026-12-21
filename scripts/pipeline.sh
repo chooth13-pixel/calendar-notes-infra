@@ -3,8 +3,19 @@
 # The calendar-notes-infra pipeline. Stages run fastest first, and a failing stage stops the run. It never applies: an apply is always run by hand, from main.
 # It runs only on a test branch, and main moves forward only when a run passes, so main holds only changes whose run passed.
 #
-#   Branch check:          the run is on a test branch, everything is committed, main has not moved past it, and every commit on the branch has a typed message (scripts/commit-message.sh).
-#   Stage 1, quick checks: lint and layout check of the shell scripts (scripts/shell-checks.sh), which fails when ShellCheck or shfmt is missing, a secret scan of every commit (scripts/secret-scan.sh), which fails when gitleaks is missing, script tests, which fail when bats is missing, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
+#   Branch check:          these all hold:
+#     - the run is on a test branch
+#     - everything is committed
+#     - main has not moved past it
+#     - every commit on the branch has a typed message (scripts/commit-message.sh)
+#   Stage 1, quick checks: these run, in order:
+#     - lint and layout check of the shell scripts (scripts/shell-checks.sh), which fails when ShellCheck or shfmt is missing
+#     - a secret scan of every commit (scripts/secret-scan.sh), which fails when gitleaks is missing
+#     - script tests, which fail when bats is missing
+#     - checks that the state file and the settings file are given
+#     - format check
+#     - docs check of the settings tables
+#     - init and validate of the Terraform code
 #   Stage 2, plan:         a plan with the settings file, which shows what an apply would change.
 #   Move main:             a CHANGELOG.md section for this run, named by its date and commit, is built by git-cliff from the commit messages and committed with the hooks off. main then moves forward to that commit, the folder switches to main, and the test branch is deleted.
 
@@ -84,8 +95,6 @@ check_up_to_date() {
   return 1
 }
 
-## Moving main
-
 ## Changelog
 
 # changelog_start: prints where the new section's commits start: the last changelog commit, or main when there is none yet.
@@ -116,6 +125,8 @@ add_changelog() {
   git add CHANGELOG.md && git -c core.hooksPath=/dev/null commit --quiet --message "docs: changelog for $version" || return 1
   echo "CHANGELOG.md has a new section: $heading."
 }
+
+## Moving main
 
 # move_main: moves main forward to the current commit.
 # Reason: "git fetch . HEAD:main" only fast-forwards main, and refuses anything else.
