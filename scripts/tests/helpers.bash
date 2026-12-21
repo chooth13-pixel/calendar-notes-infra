@@ -22,7 +22,7 @@ isolate_git() {
   export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
 }
 
-# make_infra_repo: makes a throwaway infra repo with a copy of versions.tf, and of pipeline.sh in its scripts folder, on main with one commit. Its scripts/script-tests.sh and scripts/shell-checks.sh are mocks that record their call and pass, so a test run never starts the script tests or the shell checks inside itself. Its scripts/commit-message.sh is a mock too, which records its call and passes, so the tests' own commit messages need no type. A CHANGELOG.md with only its title gives the changelog step a file to add to.
+# make_infra_repo: makes a throwaway infra repo with a copy of versions.tf, and of pipeline.sh in its scripts folder, on main with one commit. Its scripts/script-tests.sh, scripts/shell-checks.sh and scripts/secret-scan.sh are mocks that record their call and pass, so a test run never starts the script tests, the shell checks or the secret scan inside itself. Its scripts/commit-message.sh is a mock too, which records its call and passes, so the tests' own commit messages need no type. A CHANGELOG.md with only its title gives the changelog step a file to add to.
 # Use it as: make_infra_repo "<folder>"
 make_infra_repo() {
   local dir=$1
@@ -33,6 +33,8 @@ make_infra_repo() {
   printf '#!/usr/bin/env bash\necho "script-tests.sh" >> "$FAKE_LOG"\n' > "$dir/scripts/script-tests.sh"
   chmod +x "$dir/scripts/script-tests.sh"
   printf '#!/usr/bin/env bash\necho "shell-checks.sh" >> "$FAKE_LOG"\n' > "$dir/scripts/shell-checks.sh"
+  printf '#!/usr/bin/env bash\necho "secret-scan.sh" >> "$FAKE_LOG"\n' > "$dir/scripts/secret-scan.sh"
+  chmod +x "$dir/scripts/secret-scan.sh"
   chmod +x "$dir/scripts/shell-checks.sh"
   printf '#!/usr/bin/env bash\necho "commit-message.sh $*" >> "$FAKE_LOG"\n' > "$dir/scripts/commit-message.sh"
   chmod +x "$dir/scripts/commit-message.sh"

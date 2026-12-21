@@ -4,7 +4,7 @@
 # It runs only on a test branch, and main moves forward only when a run passes, so main holds only changes whose run passed.
 #
 #   Branch check:          the run is on a test branch, everything is committed, main has not moved past it, and every commit on the branch has a typed message (scripts/commit-message.sh).
-#   Stage 1, quick checks: lint and layout check of the shell scripts (scripts/shell-checks.sh), which fails when ShellCheck or shfmt is missing, script tests, which fail when bats is missing, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
+#   Stage 1, quick checks: lint and layout check of the shell scripts (scripts/shell-checks.sh), which fails when ShellCheck or shfmt is missing, a secret scan of every commit (scripts/secret-scan.sh), which fails when gitleaks is missing, script tests, which fail when bats is missing, checks that the state file and the settings file are given, format check, then init and validate of the Terraform code.
 #   Stage 2, plan:         a plan with the settings file, which shows what an apply would change.
 #   Move main:             a CHANGELOG.md section for this run, named by its date and commit, is built by git-cliff from the commit messages and committed with the hooks off. main then moves forward to that commit, the folder switches to main, and the test branch is deleted.
 
@@ -167,6 +167,7 @@ branch_check() {
 
 quick_checks() {
   step "Lint and layout check of the shell scripts" env REQUIRE_SHELL_TOOLS=1 ./scripts/shell-checks.sh
+  step "Secret scan of every commit" env REQUIRE_GITLEAKS=1 ./scripts/secret-scan.sh
   step "Script tests" env REQUIRE_BATS=1 ./scripts/script-tests.sh
   step "Check the state file setting" state_file_set
   step "Check the settings file setting" var_file_set

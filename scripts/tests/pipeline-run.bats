@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform, a mock terraform-docs and a mock script-tests.sh. They check a run on a test branch, the branch check's refusals, and how main moves. The layout follows TESTS.md.
+# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform, a mock terraform-docs and a mock script-tests.sh. They check a run on a test branch, the shell checks and secret scan it runs, the branch check's refusals, and how main moves. The layout follows TESTS.md.
 
 load helpers
 
@@ -8,6 +8,27 @@ setup() {
   set_up_repo
 }
 
+# Feature: Pipeline checks
+
+# GIVEN a test branch
+# WHEN the pipeline runs
+# THEN the shell checks run, with ShellCheck and shfmt
+# AND the secret scan runs, with gitleaks
+@test "given a test branch, when the pipeline runs, then the shell checks run, with ShellCheck and shfmt, and the secret scan runs, with gitleaks" {
+  # Arrange
+  set_branch test/change
+  set_state_file "$BATS_TEST_TMPDIR/state/infra.tfstate"
+  set_var_file "$BATS_TEST_TMPDIR/settings/infra.tfvars"
+
+  # Act
+  run "$INFRA/scripts/pipeline.sh"
+
+  # Assert
+  run grep --fixed-strings --line-regexp "shell-checks.sh" "$FAKE_LOG"
+  assert_success
+  run grep --fixed-strings --line-regexp "secret-scan.sh" "$FAKE_LOG"
+  assert_success
+}
 # Feature: State outside the repo
 
 # GIVEN a test branch

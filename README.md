@@ -59,7 +59,7 @@ Terraform reads every `.tf` file in the folder as one setup, split by topic afte
 | `source-secrets.tf` | The live tag's public signing key | [After an apply](#after-an-apply) |
 | `sync.tf`, `flux/sync/` | What the sync agent follows, and the sync item that applies the web app | [Check the infrastructure](#check-the-infrastructure) |
 | `access.tf`, `access/` | The pipelines' own login and their key file | [Check the infrastructure](#check-the-infrastructure) |
-| `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh` and `shell-checks.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
+| `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh`, `shell-checks.sh` and `secret-scan.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
 | `scripts/tests/` | The script tests, their mock tools, and bats as git submodules | [Script tests](#script-tests), [TESTS.md](TESTS.md) |
 | `.githooks/` | The hooks that start the pipeline on a test branch and check commit messages | [Git hooks](#git-hooks) |
 | `cliff.toml`, `CHANGELOG.md` | The changelog and how it is built | [Changelog](#changelog) |
@@ -86,7 +86,7 @@ Needs [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or any
 
 Also needs [terraform-docs](https://terraform-docs.io/user-guide/installation/) 0.25.x on the PATH, as the git hooks and the pipeline call it by name to write the [Settings](#settings) tables; `.terraform-docs.yml` sets the versions it accepts. With the hooks on, each commit off `main` writes the tables and adds `README.md` to that commit, so a commit stops while `README.md` has changes that aren't staged. The pipeline stops when the tables are out of date, such as after a commit made with the hooks skipped; run `terraform-docs .` to write them by hand.
 
-The pipeline also needs [ShellCheck](https://github.com/koalaman/shellcheck#installing) 0.12 and [shfmt](https://github.com/mvdan/sh#shfmt) 3.15 on the PATH, or named in `SHELLCHECK` and `SHFMT` (a run started by a hook takes them from `git config pipeline.shellcheck <tools-dir>/shellcheck` and `git config pipeline.shfmt <tools-dir>/shfmt` when they are not set), to lint the shell scripts and check their layout (see [SCRIPTS.md](SCRIPTS.md)).
+The pipeline also needs [ShellCheck](https://github.com/koalaman/shellcheck#installing) 0.12 and [shfmt](https://github.com/mvdan/sh#shfmt) 3.15 on the PATH, or named in `SHELLCHECK` and `SHFMT` (a run started by a hook takes them from `git config pipeline.shellcheck <tools-dir>/shellcheck` and `git config pipeline.shfmt <tools-dir>/shfmt` when they are not set), to lint the shell scripts and check their layout (see [SCRIPTS.md](SCRIPTS.md)). It also needs [gitleaks](https://github.com/gitleaks/gitleaks#installing) 8.30 on the PATH, or named in `GITLEAKS` (a run started by a hook takes it from `git config pipeline.gitleaks <tools-dir>/gitleaks` when it is not set), to scan every commit for keys, tokens and passwords.
 
 After cloning:
 
@@ -294,7 +294,7 @@ flowchart TD
 | Stage | What runs | What stops the run |
 |---|---|---|
 | Branch check | Checks the branch, that every file is committed, that `main` has not moved since the branch began, and the commit messages (see [Commit messages](#commit-messages)) | Any other branch, such as `dev`; an uncommitted or untracked file; a commit message without a type; or `main` having moved, because the two changes were never tested together. Bring the branch up to date with `main`, which starts a fresh run |
-| 1. Quick checks | The shell checks, ShellCheck and shfmt (see [SCRIPTS.md](SCRIPTS.md)), the script tests, the state file and settings file paths, then the format, settings tables, init and validate checks | A failing script test or missing bats submodules, a missing path, a badly formatted file, settings tables that don't match the code, an unsupported Terraform or terraform-docs version, or invalid Terraform code; or a ShellCheck finding, a badly laid out script, or ShellCheck or shfmt not found |
+| 1. Quick checks | The shell checks, ShellCheck and shfmt (see [SCRIPTS.md](SCRIPTS.md)), a gitleaks scan of every commit for secrets, the script tests, the state file and settings file paths, then the format, settings tables, init and validate checks | A failing script test or missing bats submodules, a missing path, a badly formatted file, settings tables that don't match the code, an unsupported Terraform or terraform-docs version, or invalid Terraform code; or a ShellCheck finding, a badly laid out script, or ShellCheck or shfmt not found; or a commit holding a key, token or password, or gitleaks not found |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
 | Move main | Commits the run's changelog section (see [Changelog](#changelog)), fast-forwards `main` to it, switches the folder to `main` and deletes the test branch | `main` can't be fast-forwarded |
 
@@ -302,7 +302,7 @@ flowchart TD
 
 The git hooks in `.githooks/` start the pipeline on their own whenever a test branch changes: `post-commit` after a commit, `post-merge` after a merge (fast-forward or not) and `post-rewrite` after a rebase each call `start-pipeline`, which waits for the run and shows its output. A change on any other branch starts nothing. `pre-commit` and `pre-merge-commit` refuse a commit on `main`, including a merge commit, because `main` only moves when a run passes. On every other branch, `pre-commit` also writes the settings tables and adds `README.md` to the commit (see [Getting started](#getting-started)). `commit-msg` refuses a message without a type (see [Commit messages](#commit-messages)).
 
-A run started by a hook takes `TF_STATE`, `TF_VARS` and `CLIFF` from this copy's own git config, `pipeline.stateFile`, `pipeline.varFile` and `pipeline.gitCliff`, when they are not already set (see [Getting started](#getting-started) and [Changelog](#changelog)). They stay in `.git/config`, which is never committed. To check that the hooks are on, `git config --get core.hooksPath` should print `.githooks`.
+A run started by a hook takes `TF_STATE`, `TF_VARS`, `CLIFF` and `GITLEAKS` from this copy's own git config, `pipeline.stateFile`, `pipeline.varFile`, `pipeline.gitCliff` and `pipeline.gitleaks`, when they are not already set (see [Getting started](#getting-started) and [Changelog](#changelog)). They stay in `.git/config`, which is never committed. To check that the hooks are on, `git config --get core.hooksPath` should print `.githooks`.
 
 ### Script tests
 
