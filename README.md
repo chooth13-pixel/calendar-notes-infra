@@ -1,8 +1,8 @@
 # calendar-notes-infra
 
-Part of Calendar Notes, with its docs in [`calendar-notes-docs`](https://github.com/chooth13-pixel/calendar-notes-docs) and its sibling repos [`calendar-notes-web`](https://github.com/chooth13-pixel/calendar-notes-web), [`calendar-notes-gitops`](https://github.com/chooth13-pixel/calendar-notes-gitops) and [`calendar-notes-platform`](https://github.com/chooth13-pixel/calendar-notes-platform).
+Part of Calendar Notes, with its docs in [`calendar-notes`](https://github.com/chooth13-pixel/calendar-notes) and its sibling repos [`calendar-notes-web`](https://github.com/chooth13-pixel/calendar-notes-web), [`calendar-notes-gitops`](https://github.com/chooth13-pixel/calendar-notes-gitops) and [`calendar-notes-platform`](https://github.com/chooth13-pixel/calendar-notes-platform).
 
-Calendar Notes is a calendar web app that keeps its events in the browser and opens even when the server is off. This repo builds the ground it runs on, as Terraform code: a local kind cluster, its link to the image registry, the Flux sync agent and what it follows, and the pipelines' own narrow login. Terraform hands over at that point: from then on the sync agent alone runs the web app, from a signed tag in `calendar-notes-gitops`, so the app changes only when that tag moves. The observability stack beside it comes from `calendar-notes-platform`'s own pipeline.
+Calendar Notes is a date-only calendar web app: each event is a note on a day, with no times. It keeps its events in the browser and opens even when the server is off. This repo builds the ground it runs on, as Terraform code: a local kind cluster, its link to the image registry, the Flux sync agent and what it follows, and the pipelines' own narrow login. Terraform hands over at that point: from then on the sync agent alone runs the web app, from a signed tag in `calendar-notes-gitops`, so the app changes only when that tag moves. The observability stack beside it comes from `calendar-notes-platform`'s own pipeline.
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,7 @@ flowchart TD
 - **Checked before `main` moves:** every change runs the script tests, format, docs and validate checks and a plan on a test branch; an apply runs by hand, from `main` only.
 - **Secrets stay out of the repo:** the state, which holds the keys in plain text, and the settings file live outside it, in a private folder.
 
-How this repo fits with the others is in [How the repos fit together](https://github.com/chooth13-pixel/calendar-notes-docs/blob/main/explanation/architecture.md). What phase 1 taught, across all the repos, is on the [lessons page](https://github.com/chooth13-pixel/calendar-notes-docs/blob/main/explanation/lessons/01-offline.md).
+How this repo fits with the others is in [How the repos fit together](https://github.com/chooth13-pixel/calendar-notes/blob/main/explanation/architecture.md). What phase 1 taught, across all the repos, is on the [lessons page](https://github.com/chooth13-pixel/calendar-notes/blob/main/explanation/lessons/01-offline.md).
 
 ## Contents
 
