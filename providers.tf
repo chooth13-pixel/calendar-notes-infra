@@ -1,5 +1,4 @@
-# How the providers reach the cluster: its address and certificates come straight from the cluster resource, not from a login file.
-# Reason: one apply can then build the cluster and everything on it.
+# Reason: the providers read the cluster resource, not a login file, so one apply can build the cluster and everything on it.
 
 provider "kubectl" {
   host                   = kind_cluster.this.endpoint

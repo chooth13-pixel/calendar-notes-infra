@@ -1,7 +1,4 @@
-# The secret the sync agent needs to follow the promoted desired state on GitHub: the trusted signing key, to check the live tag. It lives in the flux-system namespace, where the source looks for it.
-
-# The trusted signing key: only the public half of the key that signs the live tag. Its name must end in .sshpub.
-# Reason: it is not a secret, but Flux reads trusted keys from a secret.
+# Reason: this is only the public key, kept in a secret because Flux reads trusted keys from one, and its name must end in .sshpub.
 resource "kubernetes_secret_v1" "signers" {
   metadata {
     name      = "calendar-notes-gitops-signers"

@@ -1,5 +1,3 @@
-# The values that can change between machines or for a trial run. Where there is a default, it is the real infrastructure's value. The two file paths have none, because they differ on every machine, so every apply needs a settings file that gives them.
-
 variable "cluster_name" {
   description = "Name of the kind cluster. Its node container is named after it, `<cluster_name>-control-plane`."
   type        = string

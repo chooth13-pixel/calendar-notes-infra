@@ -55,7 +55,7 @@ How this repo fits with the others is in [How the repos fit together](https://gi
 
 ## Where it lives
 
-Terraform reads every `.tf` file in the folder as one setup, split by topic after [HashiCorp's style guide](https://developer.hashicorp.com/terraform/language/style). Each file opens with a comment on what it builds.
+Terraform reads every `.tf` file in the folder as one setup, split by topic after [HashiCorp's style guide](https://developer.hashicorp.com/terraform/language/style).
 
 | Folder or file | What it holds | Details |
 |---|---|---|
@@ -67,7 +67,7 @@ Terraform reads every `.tf` file in the folder as one setup, split by topic afte
 | `source-secrets.tf` | The live tag's public signing key | [After an apply](#after-an-apply) |
 | `sync.tf`, `flux/sync/` | What the sync agent follows, and the sync item that applies the web app | [Check the infrastructure](#check-the-infrastructure) |
 | `access.tf`, `access/` | The pipelines' own login and their key file | [Check the infrastructure](#check-the-infrastructure) |
-| `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh`, `shell-checks.sh` and `secret-scan.sh` | Each script's own header, and [SCRIPTS.md](SCRIPTS.md) |
+| `scripts/` | `pipeline.sh`, `script-tests.sh`, `commit-message.sh`, `shell-checks.sh` and `secret-scan.sh` | [Pipeline](#pipeline), [SCRIPTS.md](SCRIPTS.md) |
 | `scripts/tests/` | The script tests (`*.bats`), their shared setup (`helpers.bash`), the mock tools (`fakes/`), and bats with its helpers as pinned git submodules (`bats/` and `test_helper/`) | [Script tests](#script-tests), [TESTS.md](TESTS.md) |
 | `.githooks/` | The hooks that start the pipeline on a test branch and check commit messages | [Git hooks](#git-hooks) |
 | `cliff.toml`, `CHANGELOG.md` | The changelog and how it is built | [Changelog](#changelog) |
@@ -118,21 +118,6 @@ docker run -d --restart=always -p 127.0.0.1:5001:5000 -e REGISTRY_STORAGE_DELETE
 `REGISTRY_STORAGE_DELETE_ENABLED=true` lets the `calendar-notes-gitops` pipeline's image cleanup remove images. Without it, the registry refuses every delete.
 
 Reference: https://hub.docker.com/_/registry
-
-> **Side note: moving from a setup made by hand.** Earlier, the cluster, the sync agent and its secrets were set up by hand, from the `calendar-notes-gitops` README. To move such a machine to Terraform:
->
-> 1. Delete the old cluster first, because kind refuses a name already in use: `kind delete cluster --name <cluster-name>`. Everything inside it is lost, and the apply brings back what runs on it.
-> 2. If the `calendar-notes-gitops` repo has an old deploy key on GitHub, in its Settings, then Deploy keys, remove it after the first apply, since the sync agent now reads the public repo with no key.
-> 3. If the registry was created without `REGISTRY_STORAGE_DELETE_ENABLED=true`, recreate it with the setting, keeping its images: rename the old container, start the new one on the old one's storage, then remove the old one.
->
->    ```sh
->    docker rename calendar-notes-registry calendar-notes-registry-old
->    docker stop calendar-notes-registry-old
->    docker run -d --restart=always -p 127.0.0.1:5001:5000 -e REGISTRY_STORAGE_DELETE_ENABLED=true --volumes-from calendar-notes-registry-old --name calendar-notes-registry registry:3
->    docker rm calendar-notes-registry-old
->    ```
->
->    A recreated registry isn't a change Terraform can see, so link it again by hand: `terraform apply -replace=terraform_data.registry_link -var-file="<settings-file>"`.
 
 ## Settings
 
@@ -296,7 +281,7 @@ Terraform's lock file, `.terraform.lock.hcl`, is committed, so every run uses th
 
 ## Pipeline
 
-`./scripts/pipeline.sh` runs the stages below, fastest first, and a failing stage stops the run. It never applies. It runs only on a `test/<name>` branch, and the git hooks start it there (see [Git hooks](#git-hooks)). Each stage's steps are in the script's own header.
+`./scripts/pipeline.sh` runs the stages below, fastest first, and a failing stage stops the run. It never applies. It runs only on a `test/<name>` branch, and the git hooks start it there (see [Git hooks](#git-hooks)).
 
 ```mermaid
 flowchart TD
@@ -317,12 +302,6 @@ flowchart TD
 | 1. Quick checks | The shell checks, ShellCheck and shfmt (see [SCRIPTS.md](SCRIPTS.md)), a gitleaks scan of every commit for secrets, the script tests, the state file and settings file paths, then the format, settings tables, init and validate checks | A failing script test or missing bats submodules, a missing path, a badly formatted file, settings tables that don't match the code, an unsupported Terraform or terraform-docs version, or invalid Terraform code; or a ShellCheck finding, a badly laid out script, or ShellCheck or shfmt not found; or a commit holding a key, token or password, or gitleaks not found |
 | 2. Plan | `terraform plan` with the settings file, which shows what an apply would change | A plan that can't be made |
 | Move main | Commits the run's changelog section (see [Changelog](#changelog)), fast-forwards `main` to it, switches the folder to `main` and deletes the test branch | `main` can't be fast-forwarded |
-
-ShellCheck, shfmt and gitleaks not on the PATH are named in these settings (see [Getting started](#getting-started)):
-
-- ShellCheck, in `SHELLCHECK`
-- shfmt, in `SHFMT`
-- gitleaks, in `GITLEAKS`
 
 ### Git hooks
 
@@ -354,24 +333,6 @@ The script tests use [bats](https://github.com/bats-core/bats-core), a test runn
 
 Each is pinned to a release tag. Fetch them after cloning with `git submodule update --init`. To move to a newer one, check out its new tag in the submodule and commit the change.
 
-#### Bats submodules installation
-
-The submodules were added once, with these commands from the repo root. A fresh clone doesn't need them: `git clone --recurse-submodules` or `git submodule update --init` fetches them.
-
-```sh
-git submodule add https://github.com/bats-core/bats-core.git scripts/tests/bats
-git submodule add https://github.com/bats-core/bats-support.git scripts/tests/test_helper/bats-support
-git submodule add https://github.com/bats-core/bats-assert.git scripts/tests/test_helper/bats-assert
-```
-
-Each one was then pinned to a release tag, by checking out the tag in the submodule and committing the change:
-
-```sh
-git -C scripts/tests/bats checkout v1.14.0
-git -C scripts/tests/test_helper/bats-support checkout v0.3.0
-git -C scripts/tests/test_helper/bats-assert checkout v2.2.4
-```
-
 #### Layout and behavioral tests
 
 The tests live in `scripts/tests/`, with their helpers and mock tools. `./scripts/script-tests.sh` runs them, with no real Terraform:
@@ -379,9 +340,9 @@ The tests live in `scripts/tests/`, with their helpers and mock tools. `./script
 - `pipeline-run.bats` runs the whole pipeline
 - `pre-commit.bats` runs the `pre-commit` hook
 
-What each test checks is in its name. Stage 1 runs them, so a failing script test stops the run. Without the bats submodules, a run by hand skips them with a warning and passes, but a pipeline run fails, naming how to fetch them.
+What each test checks is in its name.
 
-The tests run in a throwaway git repo, with a mock `terraform` from `scripts/tests/fakes/` first on each test's own `PATH`. The throwaway repo's `scripts/script-tests.sh` is a mock too, so a test run never starts the script tests inside itself.
+The tests use mock tools.
 
 The tests follow [TESTS.md](TESTS.md), and the scripts follow [SCRIPTS.md](SCRIPTS.md).
 

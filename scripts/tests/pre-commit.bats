@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# Behavioral tests for the pre-commit hook: each test commits in a throwaway repo with the hook turned on and a mock terraform-docs. They check that a commit carries the settings tables, and that a commit on main is refused. The layout follows TESTS.md.
 
 load helpers
 

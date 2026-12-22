@@ -1,4 +1,3 @@
-# Where the sync agent finds the promoted desired state: the commit that the signed "live" tag points at on GitHub. Only promotion moves the tag. Flux refuses a "live" tag that is unsigned or signed by a key that is not in the signers secret, and keeps running what it last applied. Mode Tag checks only the tag, because the repo's commits are unsigned.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
@@ -11,6 +10,5 @@ spec:
     tag: live
   verify:
     mode: Tag
-    # Holds the trusted signing key, under a key ending .sshpub.
     secretRef:
       name: calendar-notes-gitops-signers

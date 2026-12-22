@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# A mock of terraform-docs in the script tests. It records the call. A check (--output-check) ends with FAKE_DOCS_RESULT when a test sets it, or passes; any other call writes the settings tables into README.md, as the real one does, and passes.
 echo "terraform-docs $*" >> "$FAKE_LOG"
 [ "$1" = --output-check ] && exit "${FAKE_DOCS_RESULT:-0}"
 echo "Settings tables" >> README.md

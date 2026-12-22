@@ -1,10 +1,7 @@
-# The kind cluster, with its three local-only addresses. The provider can't change a running cluster, so any change here replaces it, and everything inside it starts over.
-
 locals {
   # Reason: pinned with its fingerprint, so neither a kind nor a provider upgrade can change the Kubernetes version.
   node_image = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 
-  # Each node port inside the cluster, mapped to its port on 127.0.0.1. The node ports are fixed; the host ports come from var.host_ports.
   port_mappings = {
     30080 = var.host_ports.app
     30081 = var.host_ports.test

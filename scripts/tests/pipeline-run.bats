@@ -1,10 +1,4 @@
 #!/usr/bin/env bats
-# Behavioral tests for pipeline.sh: each test runs the whole script in a throwaway infra repo, with a mock terraform, a mock terraform-docs and a mock script-tests.sh. They check:
-# - a run on a test branch
-# - the shell checks and secret scan it runs
-# - the branch check's refusals
-# - how main moves
-# The layout follows TESTS.md.
 
 load helpers
 
