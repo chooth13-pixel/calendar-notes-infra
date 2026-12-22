@@ -2,6 +2,12 @@
 
 Each release's changes, newest first. The pipeline adds a section for each release, built from the commit messages (see README.md, Commit messages).
 
+## 2026-12-22 (d73f4f8)
+
+### Other
+
+- Drop the unused tls and http providers from the lock file (chore)
+
 ## 2026-12-22 (5e48f12)
 
 ### Changed
